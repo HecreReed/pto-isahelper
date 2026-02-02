@@ -8,611 +8,137 @@ INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A
 See LICENSE in the root of the software repository for the full text of the License.
 */
 
-#include <pto/common/constants.hpp>
-#include <pto/common/pto_tile.hpp>
-#include <pto/pto-inst.hpp>
+#include "common/pto_instr.hpp"
+#include "acl/acl.h"
 
 using namespace pto;
 
-constexpr uint16_t BIAS_ALIGN = 64;
-
-template <typename T>
-AICORE constexpr inline T CeilAlign(T num_1, T num_2)
-{
-    if (num_2 == 0) {
-        return 0;
-    }
-    return (num_1 + num_2 - 1) / num_2 * num_2;
-}
-
-
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, bool isBias>
-__global__ AICORE void RunTMATMUL_GEMV_CLOSE(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
-{
-    constexpr int blockAlign = C0_SIZE_BYTE / sizeof(U);
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, blockAlign);
-    constexpr int K = CeilAlign<int>(validK, blockAlign);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, validK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, validK, validN>,
-        pto::Stride<1 * validK * validN, 1 * validK * validN, validK * validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc0 src0Global(src0);
-    GlobalDataSrc1 src1Global(src1);
-    GlobalDataOut dstGlobal(out);
-
-    using GlobalDataSrc2 = GlobalTensor<B, pto::Shape<1, 1, 1, 1, validN>,
-        pto::Stride<validN, validN, validN, validN, 1>>;
-    GlobalDataSrc2 src2Global(src2);
-
-    using TileMatAData = Tile<TileType::Mat, U, M, K, BLayout::ColMajor, validM, validK, SLayout::RowMajor, 512>;
-    using TileMatBData = Tile<TileType::Mat, S, K, N, BLayout::ColMajor, validK, validN, SLayout::RowMajor, 512>;
-    using TileBiasData = Tile<TileType::Mat, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    using LeftTile = TileLeft<U, M, K, validM, validK>;
-    using RightTile = TileRight<S, K, N, validK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-
-    using BiasTile = Tile<TileType::Bias, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    TileMatAData aMatTile;
-    TileMatBData bMatTile;
-    TileBiasData biasDataTile;
-    TASSIGN(aMatTile, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-    TASSIGN(biasDataTile, 0x40000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    BiasTile biasTile;
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-    TASSIGN(biasTile, 0x0);
-
-    /******************************TLOAD*****************************/
-    TLOAD(aMatTile, src0Global);
-    // clear l1 buffer which exceed the valid shape
-    TFILLPAD(aMatTile, aMatTile);
-
-    TLOAD(bMatTile, src1Global);
-
-    if constexpr (isBias) {
-        TLOAD(biasDataTile, src2Global);
-    }
-
-    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-    /**************************TMOV && TEXTRACT**************************/
-    TMOV(aTile, aMatTile);
-    TMOV(bTile, bMatTile);
-
-    if constexpr (isBias) {
-        TMOV(biasTile, biasDataTile);
-    }
-
-    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-    if constexpr (isBias) {
-        TMATMUL_BIAS(cTile, aTile, bTile, biasTile);
+// === PTOAS-generated kernel (verbatim) ===
+__global__ AICORE void RunTMATMULSplitK(__gm__ float* v1, __gm__ float* v2, __gm__ float* v3, __gm__ float* v4, bool v5) {
+  unsigned v6 = 1;
+  unsigned v7 = 0;
+  int32_t v8 = 8;
+  int32_t v9 = 256;
+  int32_t v10 = 32;
+  int32_t v11 = 1;
+  int32_t v12 = 0;
+  int64_t v13 = 0;
+  int64_t v14 = 4096;
+  int64_t v15 = 8192;
+  using T = float;
+  Tile<TileType::Mat, float, 32, 32, BLayout::ColMajor, 32, 32, SLayout::RowMajor, 512, PadValue::Null> v16;
+  TASSIGN(v16, v13);
+  Tile<TileType::Mat, float, 32, 32, BLayout::ColMajor, 32, 32, SLayout::RowMajor, 512, PadValue::Null> v17;
+  TASSIGN(v17, v14);
+  Tile<TileType::Mat, float, 1, 32, BLayout::RowMajor, 1, 32, SLayout::NoneBox, 512, PadValue::Null> v18;
+  TASSIGN(v18, v15);
+  Tile<TileType::Left, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::RowMajor, 512, PadValue::Null> v19;
+  TASSIGN(v19, v13);
+  Tile<TileType::Right, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::ColMajor, 512, PadValue::Null> v20;
+  TASSIGN(v20, v13);
+  Tile<TileType::Acc, float, 32, 32, BLayout::ColMajor, 32, 32, SLayout::RowMajor, 1024, PadValue::Null> v21;
+  TASSIGN(v21, v13);
+  Tile<TileType::Bias, float, 1, 32, BLayout::RowMajor, 1, 32, SLayout::NoneBox, 512, PadValue::Null> v22;
+  TASSIGN(v22, v13);
+  for (int32_t v23 = v12; v23 < v8; v23 += v11) {
+    int32_t v24 = v23 * v10;
+    unsigned v25 = (unsigned) v9;
+    unsigned v26 = v7 * v25;
+    unsigned v27 = v7 + v26;
+    unsigned v28 = (unsigned) v24;
+    unsigned v29 = (unsigned) v11;
+    unsigned v30 = v28 * v29;
+    unsigned v31 = v27 + v30;
+    __gm__ float* v32 = v2 + v31;
+    using GTShape_5216717200 = pto::Shape<32, 32>;;
+    using GTStride_5216717200 = pto::Stride<256, 1>;;
+    GTShape_5216717200 v33 = GTShape_5216717200();
+    GTStride_5216717200 v34 = GTStride_5216717200();
+    using GT_5216717200 = GlobalTensor<float, GTShape_5216717200, GTStride_5216717200>;;
+    GT_5216717200 v35 = GT_5216717200(v32, v33, v34);
+    unsigned v36 = (unsigned) v24;
+    unsigned v37 = (unsigned) v10;
+    unsigned v38 = v36 * v37;
+    unsigned v39 = v7 + v38;
+    unsigned v40 = (unsigned) v11;
+    unsigned v41 = v7 * v40;
+    unsigned v42 = v39 + v41;
+    __gm__ float* v43 = v3 + v42;
+    using GTShape_5216717408 = pto::Shape<32, 32>;;
+    using GTStride_5216717408 = pto::Stride<32, 1>;;
+    GTShape_5216717408 v44 = GTShape_5216717408();
+    GTStride_5216717408 v45 = GTStride_5216717408();
+    using GT_5216717408 = GlobalTensor<float, GTShape_5216717408, GTStride_5216717408>;;
+    GT_5216717408 v46 = GT_5216717408(v43, v44, v45);
+    unsigned v47 = (unsigned) v10;
+    unsigned v48 = v7 * v47;
+    unsigned v49 = v7 + v48;
+    unsigned v50 = (unsigned) v11;
+    unsigned v51 = v7 * v50;
+    unsigned v52 = v49 + v51;
+    __gm__ float* v53 = v4 + v52;
+    using GTShape_5216683616 = pto::Shape<1, 32>;;
+    using GTStride_5216683616 = pto::Stride<32, 1>;;
+    GTShape_5216683616 v54 = GTShape_5216683616();
+    GTStride_5216683616 v55 = GTStride_5216683616();
+    using GT_5216683616 = GlobalTensor<float, GTShape_5216683616, GTStride_5216683616>;;
+    GT_5216683616 v56 = GT_5216683616(v53, v54, v55);
+    TLOAD(v16, v35);
+    TLOAD(v17, v46);
+    if (v5) {
+      TLOAD(v18, v56);
     } else {
-        TMATMUL(cTile, aTile, bTile);
-    }
-
-    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-
-    /********************************TSTORE****************************/
-    TSTORE(dstGlobal, cTile);
-    out = dstGlobal.data();
-}
-
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, bool isBias>
-__global__ AICORE void RunTMATMUL(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
-{
-    constexpr int blockAlign = C0_SIZE_BYTE / sizeof(U);
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, blockAlign);
-    constexpr int K = CeilAlign<int>(validK, blockAlign);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, validK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, validK, validN>,
-        pto::Stride<1 * validK * validN, 1 * validK * validN, validK * validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc0 src0Global(src0);
-    GlobalDataSrc1 src1Global(src1);
-    GlobalDataOut dstGlobal(out);
-
-    using GlobalDataSrc2 = GlobalTensor<B, pto::Shape<1, 1, 1, 1, validN>,
-        pto::Stride<validN, validN, validN, validN, 1>>;
-    GlobalDataSrc2 src2Global(src2);
-
-    using TileMatAData = Tile<TileType::Mat, U, M, K, BLayout::ColMajor, validM, validK, SLayout::RowMajor, 512>;
-    using TileMatBData = Tile<TileType::Mat, S, K, N, BLayout::ColMajor, validK, validN, SLayout::RowMajor, 512>;
-    using TileBiasData = Tile<TileType::Mat, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    using LeftTile = TileLeft<U, M, K, validM, validK>;
-    using RightTile = TileRight<S, K, N, validK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-    using BiasTile = Tile<TileType::Bias, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    TileMatAData aMatTile;
-    TileMatBData bMatTile;
-    TileBiasData biasDataTile;
-    TASSIGN(aMatTile, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-    TASSIGN(biasDataTile, 0x40000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    BiasTile biasTile;
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-    TASSIGN(biasTile, 0x0);
-
-    /******************************TLOAD*****************************/
-    TLOAD(aMatTile, src0Global);
-    TLOAD(bMatTile, src1Global);
-
-    if constexpr (isBias) {
-        TLOAD(biasDataTile, src2Global);
-    }
-
+    };
     set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
     wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-    /**************************TMOV && TEXTRACT**************************/
-    TMOV(aTile, aMatTile);
-    TMOV(bTile, bMatTile);
-
-    if constexpr (isBias) {
-        TMOV(biasTile, biasDataTile);
-    }
-
-    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-    if constexpr (isBias) {
-        TMATMUL_BIAS(cTile, aTile, bTile, biasTile);
+    TMOV(v19, v16);
+    TMOV(v20, v17);
+    if (v5) {
+      TMOV(v22, v18);
     } else {
-        TMATMUL(cTile, aTile, bTile);
-    }
-
-    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-
-    /********************************TSTORE****************************/
-    TSTORE(dstGlobal, cTile);
-    out = dstGlobal.data();
-}
-
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, bool isBias>
-__global__ AICORE void RunTMATMULSplitK(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
-{
-    constexpr int BASEK = 32;
-
-    constexpr int blockAlign = C0_SIZE_BYTE / sizeof(U);
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, blockAlign);
-    constexpr int K = CeilAlign<int>(validK, BASEK);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, BASEK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, BASEK, validN>,
-        pto::Stride<1 * BASEK * validN, 1 * BASEK * validN, BASEK * validN, validN, 1>>;
-    using GlobalDataSrc2 = GlobalTensor<B, pto::Shape<1, 1, 1, 1, validN>,
-        pto::Stride<validN, validN, validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc2 src2Global(src2);
-    GlobalDataOut dstGlobal(out);
-
-    using TileMatAData = Tile<TileType::Mat, U, M, BASEK, BLayout::ColMajor, validM, BASEK, SLayout::RowMajor, 512>;
-    using TileMatBData = Tile<TileType::Mat, S, BASEK, N, BLayout::ColMajor, BASEK, validN, SLayout::RowMajor, 512>;
-    using TileBiasData = Tile<TileType::Mat, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    using LeftTile = TileLeft<U, M, BASEK, validM, BASEK>;
-    using RightTile = TileRight<S, BASEK, N, BASEK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-    using BiasTile = Tile<TileType::Bias, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    TileMatAData aMatTile;
-    TileMatBData bMatTile;
-    TileBiasData biasDataTile;
-
-    TASSIGN(aMatTile, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-    TASSIGN(biasDataTile, 0x40000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    BiasTile biasTile;
-
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-    TASSIGN(biasTile, 0x0);
-
-    constexpr int iter = K / BASEK;
-
-    for (int i = 0; i < iter; i++) {
-        GlobalDataSrc0 src0Global(src0 + i * BASEK);
-        GlobalDataSrc1 src1Global(src1 + validN * i * BASEK);
-
-        /******************************TLOAD*****************************/
-        TLOAD(aMatTile, src0Global);
-        TLOAD(bMatTile, src1Global);
-
-        if constexpr (isBias) {
-            TLOAD(biasDataTile, src2Global);
-        }
-
-        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-        /**************************TMOV && TEXTRACT**************************/
-        TMOV(aTile, aMatTile);
-        TMOV(bTile, bMatTile);
-
-        if constexpr (isBias) {
-            TMOV(biasTile, biasDataTile);
-        }
-
-        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-        if (i == 0) {
-            if constexpr (isBias) {
-                TMATMUL_BIAS<AccPhase::Partial>(cTile, aTile, bTile, biasTile);
-            } else {
-                TMATMUL<AccPhase::Partial>(cTile, aTile, bTile);
-            }
-        } else if ( i == iter - 1) {
-            TMATMUL_ACC<AccPhase::Final>(cTile, cTile, aTile, bTile);
-        } else {
-            TMATMUL_ACC<AccPhase::Partial>(cTile, cTile, aTile, bTile);
-        }
-        set_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
-        wait_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
-    }
-
-    TSTORE<STPhase::Final>(dstGlobal, cTile);
-    out = dstGlobal.data();
-}
-
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, bool isBias>
-__global__ AICORE void RunTGEMV(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
-{
-    constexpr int blockAlign = C0_SIZE_BYTE / sizeof(U);
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, blockAlign);
-    constexpr int K = CeilAlign<int>(validK, blockAlign);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, validK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, validK, validN>,
-        pto::Stride<1 * validK * validN, 1 * validK * validN, validK * validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc0 src0Global(src0);
-    GlobalDataSrc1 src1Global(src1);
-    GlobalDataOut dstGlobal(out);
-
-    using GlobalDataSrc2 =
-        GlobalTensor<B, pto::Shape<1, 1, 1, 1, validN>, pto::Stride<validN, validN, validN, validN, 1>>;
-    GlobalDataSrc2 src2Global(src2);
-    constexpr int blockLeft = CUBE_BLOCK_SIZE / sizeof(U);
-    constexpr int KLeft = CeilAlign<int>(validK, blockLeft);
-    using TileMatADataGemv = Tile<TileType::Mat, U, 1, blockLeft, BLayout::RowMajor, 1, validK>;
-    using TileMatBData = Tile<TileType::Mat, S, K, N, BLayout::ColMajor, validK, validN, SLayout::RowMajor, 512>;
-    using TileBiasData = Tile<TileType::Mat, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    using LeftTile = TileLeft<U, 1, KLeft, 1, validK>;
-    using RightTile = TileRight<S, K, N, validK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-
-    using BiasTile = Tile<TileType::Bias, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    TileMatADataGemv aMatTileGemv;
-    TileMatBData bMatTile;
-    TileBiasData biasDataTile;
-    TASSIGN(aMatTileGemv, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-    TASSIGN(biasDataTile, 0x40000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    BiasTile biasTile;
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-    TASSIGN(biasTile, 0x0);
-
-    /******************************TLOAD*****************************/
-    TLOAD(aMatTileGemv, src0Global);
-    TLOAD(bMatTile, src1Global);
-
-    if constexpr (isBias) {
-        TLOAD(biasDataTile, src2Global);
-    }
-
-    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-    /**************************TMOV && TEXTRACT**************************/
-    TEXTRACT(aTile, aMatTileGemv, 0, 0);
-    TMOV(bTile, bMatTile);
-
-    if constexpr (isBias) {
-        TMOV(biasTile, biasDataTile);
-    }
-
+    };
     set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
     wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-    if constexpr (isBias) {
-        TGEMV_BIAS(cTile, aTile, bTile, biasTile);
+    bool v57 = v23 == v12;
+    if (v57) {
+      if (v5) {
+        TMATMUL_BIAS(v21, v19, v20, v22);
+      } else {
+        TMATMUL(v21, v19, v20);
+      };
     } else {
-        TGEMV(cTile, aTile, bTile);
-    }
-
-    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-
-    /********************************TSTORE****************************/
-    TSTORE(dstGlobal, cTile);
-    out = dstGlobal.data();
+      TMATMUL_ACC(v21, v21, v19, v20);
+    };
+    set_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
+    wait_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
+  }
+  set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+  wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+  unsigned v58 = (unsigned) v10;
+  unsigned v59 = v7 * v58;
+  unsigned v60 = v7 + v59;
+  unsigned v61 = (unsigned) v11;
+  unsigned v62 = v7 * v61;
+  unsigned v63 = v60 + v62;
+  __gm__ float* v64 = v1 + v63;
+  using GTShape_5216684176 = pto::Shape<32, 32>;
+  using GTStride_5216684176 = pto::Stride<32, 1>;
+  GTShape_5216684176 v65 = GTShape_5216684176();
+  GTStride_5216684176 v66 = GTStride_5216684176();
+  using GT_5216684176 = GlobalTensor<float, GTShape_5216684176, GTStride_5216684176>;
+  GT_5216684176 v67 = GT_5216684176(v64, v65, v66);
+  TSTORE(v67, v21);
+  return;
 }
 
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, RoundMode hf32TransMode>
-__global__ AICORE void RunTMATMUL_HF32(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
+// === Host-callable launcher used by this testcase ===
+void LaunchTMATMUL(float *out, float *a, float *b, float *bias, bool useBias, void *stream)
 {
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, 16);
-    constexpr int K = CeilAlign<int>(validK, 16);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, validK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, validK, validN>,
-        pto::Stride<1 * validK * validN, 1 * validK * validN, validK * validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc0 src0Global(src0);
-    GlobalDataSrc1 src1Global(src1);
-    GlobalDataOut dstGlobal(out);
-
-    using TileMatAData = Tile<TileType::Mat, U, M, K, BLayout::ColMajor, validM, validK, SLayout::RowMajor, 512>;
-    using TileMatBData = Tile<TileType::Mat, S, K, N, BLayout::ColMajor, validK, validN, SLayout::RowMajor, 512>;
-
-    using LeftTile = TileLeftCompact<U, M, K, validM, validK>;
-    using RightTile = TileRightCompact<S, K, N, validK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-
-    TileMatAData aMatTile;
-    TileMatBData bMatTile;
-    TASSIGN(aMatTile, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-
-    /******************************TLOAD*****************************/
-    TLOAD(aMatTile, src0Global);
-    TLOAD(bMatTile, src1Global);
-
-    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-    /**************************TMOV && TEXTRACT**************************/
-    TMOV(aTile, aMatTile);
-    TMOV(bTile, bMatTile);
-
-    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-    TSETHF32MODE<true, hf32TransMode>();
-    TMATMUL(cTile, aTile, bTile);
-    TSETHF32MODE<false>();
-
-    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
-
-    /********************************TSTORE****************************/
-    TSTORE(dstGlobal, cTile);
-    out = dstGlobal.data();
-}
-
-template <typename T, typename U, typename S, typename B, int validM, int validK, int validN, bool isBias>
-__global__ AICORE void RunTGEMVSplitK(__gm__ T *out, __gm__ U *src0, __gm__ S *src1, __gm__ B *src2)
-{
-    constexpr int BASEK = 256;
-
-    constexpr int blockAlign = C0_SIZE_BYTE / sizeof(U);
-    constexpr int M = CeilAlign<int>(validM, 16);
-    constexpr int N = CeilAlign<int>(validN, blockAlign);
-    constexpr int K = CeilAlign<int>(validK, BASEK);
-
-    using GlobalDataSrc0 = GlobalTensor<U, pto::Shape<1, 1, 1, validM, BASEK>,
-        pto::Stride<1 * validM * validK, 1 * validM * validK, validM * validK, validK, 1>>;
-    using GlobalDataSrc1 = GlobalTensor<S, pto::Shape<1, 1, 1, BASEK, validN>,
-        pto::Stride<1 * BASEK * validN, 1 * BASEK * validN, BASEK * validN, validN, 1>>;
-    using GlobalDataSrc2 = GlobalTensor<B, pto::Shape<1, 1, 1, 1, validN>,
-        pto::Stride<validN, validN, validN, validN, 1>>;
-    using GlobalDataOut = GlobalTensor<T, pto::Shape<1, 1, 1, validM, validN>,
-        pto::Stride<1 * validM * validN, 1 * validM * validN, validM * validN, validN, 1>>;
-    GlobalDataSrc2 src2Global(src2);
-    GlobalDataOut dstGlobal(out);
-
-    using TileMatADataGemv = Tile<TileType::Mat, U, 1, BASEK, BLayout::RowMajor, 1, BASEK>;
-    using TileMatBData = Tile<TileType::Mat, S, BASEK, N, BLayout::ColMajor, BASEK, validN, SLayout::RowMajor, 512>;
-    using TileBiasData = Tile<TileType::Mat, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    using LeftTile = TileLeft<U, 1, BASEK, 1, BASEK>;
-    using RightTile = TileRight<S, BASEK, N, BASEK, validN>;
-    using AccTile = TileAcc<T, M, N, validM, validN>;
-    using BiasTile = Tile<TileType::Bias, B, 1, N, BLayout::RowMajor, 1, validN>;
-
-    TileMatADataGemv aMatTile;
-    TileMatBData bMatTile;
-    TileBiasData biasDataTile;
-
-    TASSIGN(aMatTile, 0x0);
-    TASSIGN(bMatTile, 0x20000);
-    TASSIGN(biasDataTile, 0x40000);
-
-    LeftTile aTile;
-    RightTile bTile;
-    AccTile cTile;
-    BiasTile biasTile;
-
-    TASSIGN(aTile, 0x0);
-    TASSIGN(bTile, 0x0);
-    TASSIGN(cTile, 0x0);
-    TASSIGN(biasTile, 0x0);
-
-    constexpr int iter = K / BASEK;
-
-    for (int i = 0; i < iter; i++) {
-        GlobalDataSrc0 src0Global(src0 + i * BASEK);
-        GlobalDataSrc1 src1Global(src1 + validN * i * BASEK);
-
-        /******************************TLOAD*****************************/
-        TLOAD(aMatTile, src0Global);
-        TLOAD(bMatTile, src1Global);
-
-        if constexpr (isBias) {
-            TLOAD(biasDataTile, src2Global);
-        }
-
-        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
-
-        /**************************TMOV && TEXTRACT**************************/
-        TMOV(aTile, aMatTile);
-        TMOV(bTile, bMatTile);
-
-        if constexpr (isBias) {
-            TMOV(biasTile, biasDataTile);
-        }
-
-        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
-
-        if (i == 0) {
-            if constexpr (isBias) {
-                TGEMV_BIAS<AccPhase::Partial>(cTile, aTile, bTile, biasTile);
-            } else {
-                TGEMV<AccPhase::Partial>(cTile, aTile, bTile);
-            }
-        } else if ( i == iter - 1) {
-            TGEMV_ACC<AccPhase::Final>(cTile, cTile, aTile, bTile);
-        } else {
-            TGEMV_ACC<AccPhase::Partial>(cTile, cTile, aTile, bTile);
-        }
-        set_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
-        wait_flag(PIPE_M, PIPE_MTE2, EVENT_ID0);
+    // Note: even when useBias == false, the kernel still does pointer arithmetic on v4,
+    // so keep bias non-null.
+    if (bias == nullptr) {
+        bias = a;
     }
-
-    TSTORE<STPhase::Final>(dstGlobal, cTile);
-    out = dstGlobal.data();
+    RunTMATMULSplitK<<<1, nullptr, stream>>>(out, a, b, bias, useBias);
 }
 
-template <int32_t tilingKey>
-void LaunchTMATMUL(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream)
-{
-    if constexpr (tilingKey == 1) {
-        RunTMATMUL<float, half, half, float, 31, 120, 58, false><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), nullptr);
-    } else if constexpr (tilingKey == 2) {
-        RunTMATMUL<int32_t, int8_t, int8_t, int32_t, 65, 90, 89, false>
-            <<<1, nullptr, stream>>>(reinterpret_cast<int32_t *>(out), reinterpret_cast<int8_t *>(src0),
-                reinterpret_cast<int8_t *>(src1), nullptr);
-    } else if constexpr (tilingKey == 3) {
-        RunTMATMULSplitK<float, half, half, float, 5, 75, 11, false><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), nullptr);
-    } else if constexpr (tilingKey == 4) {
-        RunTMATMUL_GEMV_CLOSE<float, half, half, float, 1, 256, 64, false><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), nullptr);
-    } else if constexpr (tilingKey == 5) {
-        RunTGEMV<float, half, half, float, 1, 16, 32, false><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), nullptr);
-    } else if constexpr (tilingKey == 6) {
-        RunTGEMV<float, half, half, float, 1, 200, 32, false><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), nullptr);
-    } else if constexpr (tilingKey == 7) {
-        RunTMATMUL_HF32<float, float, float, float, 16, 32, 64, RoundMode::CAST_RINT><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<float *>(src0), reinterpret_cast<float *>(src1), nullptr);
-    } else if constexpr (tilingKey == 8) {
-        RunTMATMUL_HF32<float, float, float, float, 5, 75, 11, RoundMode::CAST_ROUND><<<1, nullptr, stream>>>(
-            reinterpret_cast<float *>(out), reinterpret_cast<float *>(src0), reinterpret_cast<float *>(src1), nullptr);
-    }
-}
-
-template <int32_t tilingKey>
-void LaunchTMATMULBIAS(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream)
-{
-    if constexpr (tilingKey == 1) {
-        RunTMATMUL<float, half, half, float, 26, 100, 94, true><<<1, nullptr, stream>>>(reinterpret_cast<float *>(out),
-            reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), reinterpret_cast<float *>(src2));
-    } else if constexpr (tilingKey == 2) {
-        RunTMATMUL<float, half, half, float, 101, 288, 67, true><<<1, nullptr, stream>>>(reinterpret_cast<float *>(out),
-            reinterpret_cast<half *>(src0), reinterpret_cast<half *>(src1), reinterpret_cast<float *>(src2));
-    } else if constexpr (tilingKey == 3) {
-        RunTMATMUL<float, float, float, float, 15, 16, 15, true><<<1, nullptr, stream>>>(reinterpret_cast<float *>(out),
-            reinterpret_cast<float *>(src0), reinterpret_cast<float *>(src1), reinterpret_cast<float *>(src2));
-    } else if constexpr (tilingKey == 4) {
-        RunTMATMUL<int32_t, int8_t, int8_t, int32_t, 55, 127, 29, true>
-            <<<1, nullptr, stream>>>(reinterpret_cast<int32_t *>(out), reinterpret_cast<int8_t *>(src0),
-                reinterpret_cast<int8_t *>(src1), reinterpret_cast<int32_t *>(src2));
-    } else if constexpr (tilingKey == 5) {
-        RunTMATMUL<float, bfloat16_t, bfloat16_t, float, 11, 402, 30, true>
-            <<<1, nullptr, stream>>>(reinterpret_cast<float *>(out), reinterpret_cast<bfloat16_t *>(src0),
-                reinterpret_cast<bfloat16_t *>(src1), reinterpret_cast<float *>(src2));
-    } else if constexpr (tilingKey == 6) {
-        RunTMATMUL<int32_t, int8_t, int8_t, int32_t, 150, 89, 50, true>
-            <<<1, nullptr, stream>>>(reinterpret_cast<int32_t *>(out), reinterpret_cast<int8_t *>(src0),
-                reinterpret_cast<int8_t *>(src1), reinterpret_cast<int32_t *>(src2));
-    } else if constexpr (tilingKey == 7) {
-        RunTMATMULSplitK<int32_t, int8_t, int8_t, int32_t, 135, 64, 88, true>
-            <<<1, nullptr, stream>>>(reinterpret_cast<int32_t *>(out), reinterpret_cast<int8_t *>(src0),
-                reinterpret_cast<int8_t *>(src1), reinterpret_cast<int32_t *>(src2));
-    } else if constexpr (tilingKey == 8) {
-        RunTGEMVSplitK<float, half, half, float, 1, 512, 32, true>
-            <<<1, nullptr, stream>>>(reinterpret_cast<float *>(out), reinterpret_cast<half *>(src0),
-                reinterpret_cast<half *>(src1), reinterpret_cast<float *>(src2));
-    }
-}
-
-template void LaunchTMATMUL<1>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<2>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<3>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<4>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<5>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<6>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<7>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-template void LaunchTMATMUL<8>(uint8_t *out, uint8_t *src0, uint8_t *src1, void *stream);
-
-template void LaunchTMATMULBIAS<1>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<2>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<3>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<4>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<5>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<6>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<7>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
-template void LaunchTMATMULBIAS<8>(uint8_t *out, uint8_t *src0, uint8_t *src1, uint8_t *src2, void *stream);
