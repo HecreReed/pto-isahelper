@@ -15,10 +15,15 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <cstdio>
 #include <string>
 #include <cassert>
+#include <filesystem>
 #include <fcntl.h>
 #include <unistd.h>
 #include <cmath>
 #include <sys/stat.h>
+#include <limits.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #ifndef __CPU_SIM
 #include "acl/acl.h"
 #endif
@@ -56,23 +61,85 @@ typedef enum {
     BF16 = 27
 } printDataType;
 
+inline std::filesystem::path GetExecutablePathFs()
+{
+#if defined(__APPLE__)
+    uint32_t bufSize = 0;
+    _NSGetExecutablePath(nullptr, &bufSize);
+    if (bufSize == 0) {
+        return {};
+    }
+    std::string buf;
+    buf.resize(bufSize);
+    if (_NSGetExecutablePath(buf.data(), &bufSize) != 0) {
+        return {};
+    }
+    return std::filesystem::path(buf.data()).lexically_normal();
+#elif defined(__linux__)
+    char buf[PATH_MAX] = {};
+    const ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len <= 0) {
+        return {};
+    }
+    buf[len] = '\0';
+    return std::filesystem::path(buf).lexically_normal();
+#else
+    return {};
+#endif
+}
+
+inline std::filesystem::path GetExecutableDirFs()
+{
+    auto exePath = GetExecutablePathFs();
+    if (exePath.empty()) {
+        return {};
+    }
+    return exePath.parent_path();
+}
+
+inline std::string ResolvePathFromExeDirIfRelative(const std::string &path)
+{
+    const std::filesystem::path inPath(path);
+    if (inPath.is_absolute()) {
+        return path;
+    }
+    const auto exeDir = GetExecutableDirFs();
+    if (exeDir.empty()) {
+        return path;
+    }
+    return (exeDir / inPath).lexically_normal().string();
+}
+
 bool ReadFile(const std::string &filePath, size_t &fileSize, void *buffer, size_t bufferSize)
 {
     struct stat sBuf;
-    int fileStatus = stat(filePath.data(), &sBuf);
+    const bool preferExeRelative =
+        filePath.rfind("../", 0) == 0 ||
+        filePath.rfind("..\\", 0) == 0;
+
+    std::string resolvedPath = preferExeRelative ? ResolvePathFromExeDirIfRelative(filePath) : filePath;
+    int fileStatus = stat(resolvedPath.data(), &sBuf);
     if (fileStatus == -1) {
-        ERROR_LOG("Failed to get file. Path = %s", filePath.c_str());
-        return false;
+        if (preferExeRelative) {
+            ERROR_LOG("Failed to get file. Path = %s", filePath.c_str());
+            return false;
+        }
+        resolvedPath = ResolvePathFromExeDirIfRelative(filePath);
+        fileStatus = stat(resolvedPath.data(), &sBuf);
+        if (fileStatus == -1) {
+            ERROR_LOG("Failed to get file. Path = %s", filePath.c_str());
+            return false;
+        }
     }
     if (S_ISREG(sBuf.st_mode) == 0) {
-        ERROR_LOG("%s is not a file, please enter a file", filePath.c_str());
+        ERROR_LOG("%s is not a file, please enter a file", resolvedPath.c_str());
         return false;
     }
 
     std::ifstream file;
-    file.open(filePath, std::ios::binary);
+    file.open(resolvedPath, std::ios::binary);
     if (!file.is_open()) {
-        ERROR_LOG("Open file failed. Path = %s", filePath.c_str());
+        ERROR_LOG("Open file failed. Path = %s", resolvedPath.c_str());
         return false;
     }
 
@@ -102,10 +169,21 @@ bool WriteFile(const std::string &filePath, const void *buffer, size_t size)
         return false;
     }
 
+    const bool preferExeRelative =
+        filePath.rfind("../", 0) == 0 ||
+        filePath.rfind("..\\", 0) == 0;
+
+    const std::string resolvedPath = preferExeRelative ? ResolvePathFromExeDirIfRelative(filePath) : filePath;
+    const auto parentDir = std::filesystem::path(resolvedPath).parent_path();
+    if (!parentDir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(parentDir, ec);
+    }
+
 #ifdef _WIN32
-    int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_BINARY, S_IRUSR | S_IWRITE);
+    int fd = open(resolvedPath.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_BINARY, S_IRUSR | S_IWRITE);
 #else
-    int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
+    int fd = open(resolvedPath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
 #endif
     if (fd < 0) {
         ERROR_LOG("Open file failed. path = %s", filePath.c_str());

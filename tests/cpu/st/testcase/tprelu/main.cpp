@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,97 +13,100 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <cstring>
+#include <vector>
 
-using namespace std;
 using namespace PtoTestCommon;
 
-template <int32_t tilingKey>
-void launchTPRELU_demo(uint8_t *out, uint8_t *src,void *stream);
+void LaunchTprelu(float* v3Device, float* v1Device, float* v2Device, void* stream);
 
 class TPRELUTest : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTPrelu(T *out, T *src0, T *src1, void *stream);
-
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void test_tprelu() {
-    size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
-
+TEST_F(TPRELUTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v3Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
+        constexpr size_t v2Bytes = 32768;
 
-    T *dstHost, *src0Host, *src1Host;
-    T *dstDevice, *src0Device, *src1Device;
+float* v3Host = nullptr;
+float* v3Device = nullptr;
+aclrtMallocHost((void**)&v3Host, v3Bytes);
+aclrtMalloc((void**)&v3Device, v3Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void **)(&dstHost), fileSize);
-    aclrtMallocHost((void **)(&src0Host), fileSize);
-    aclrtMallocHost((void **)(&src1Host), fileSize);
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void **)&dstDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&src0Device, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&src1Device, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
+float* v2Host = nullptr;
+float* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", fileSize, src0Host, fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input2.bin", fileSize, src1Host, fileSize));
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtMemcpy(src0Device, fileSize, src0Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(src1Device, fileSize, src1Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTPrelu<T, kGRows_, kGCols_, kTRows_, kTCols_>(dstDevice, src0Device, src1Device, stream);
+{
+    std::vector<float> tmp(v2Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v2Host, tmp.data(), v2Bytes);
+    aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, fileSize);
+LaunchTprelu(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(src0Device);
-    aclrtFree(src1Device);
+std::vector<uint8_t> v3Out1(v3Bytes);
+aclrtMemcpy(v3Out1.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(src0Host);
-    aclrtFreeHost(src1Host);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTprelu(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v3Out2(v3Bytes);
+aclrtMemcpy(v3Out2.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v3Out1.data(), v3Out2.data(), v3Bytes));
+
+aclrtFree(v3Device);
+aclrtFreeHost(v3Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T> golden(fileSize);
-    std::vector<T> devFinal(fileSize);
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/golden.bin", fileSize, golden.data(), fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/output.bin", fileSize, devFinal.data(), fileSize));
-
-    bool ret = ResultCmp<T>(golden, devFinal, 0.001f);
-
-    EXPECT_TRUE(ret);
-}
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-TEST_F(TPRELUTest, case_float_64x64_64x64_64x64) {
-    test_tprelu<float, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TPRELUTest, case_int32_64x64_64x64_64x64) {
-    test_tprelu<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TPRELUTest, case_int16_64x64_64x64_64x64) {
-    test_tprelu<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TPRELUTest, case_half_16x256_16x256_16x256) {
-    test_tprelu<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>();
 }

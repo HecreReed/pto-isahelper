@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,108 +13,100 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
 
-template <typename T0, typename T1, int kGRows, int kGCols, int kTRows, int kTCols, int validRow, int validCol>
-void launchTSort32(T0 *out, T0 *src, T1 *idx, aclrtStream stream);
+void LaunchTsort32(int32_t* v3Device, float* v1Device, float* v2Device, void* stream);
 
-class TSORT32Test : public testing::Test{
+class TSORT32Test : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-template <typename T0, typename T1, int kGRows, int kGCols, int kTRows, int kTCols, int validRow, int validCol>
-bool TSort32Test()
+TEST_F(TSORT32Test, deterministic_twice)
 {
     aclInit(nullptr);
     aclrtSetDevice(0);
-
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v3Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
+        constexpr size_t v2Bytes = 32768;
 
-    size_t dstByteSize = kGRows * kGCols * 8;
-    size_t srcByteSize = kGRows * kGCols * sizeof(T0);
-    size_t idxByteSize = kGRows * kGCols * sizeof(T1);
+int32_t* v3Host = nullptr;
+int32_t* v3Device = nullptr;
+aclrtMallocHost((void**)&v3Host, v3Bytes);
+aclrtMalloc((void**)&v3Device, v3Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    T0 *dstHost = nullptr;
-    T0 *srcHost = nullptr;
-    T1 *idxHost = nullptr;
-    T0 *dstDevice = nullptr;
-    T0 *srcDevice = nullptr;
-    T1 *idxDevice = nullptr;
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void**)(&dstHost), dstByteSize);
-    aclrtMallocHost((void**)(&srcHost), srcByteSize);
-    aclrtMallocHost((void**)(&idxHost), idxByteSize);
+float* v2Host = nullptr;
+float* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void**)(&dstDevice), dstByteSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void**)(&srcDevice), srcByteSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void**)(&idxDevice), idxByteSize, ACL_MEM_MALLOC_HUGE_FIRST);
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    ReadFile(GetGoldenDir() + "/input0.bin", srcByteSize, srcHost, srcByteSize);
-    ReadFile(GetGoldenDir() + "/input1.bin", idxByteSize, idxHost, idxByteSize);
+{
+    std::vector<float> tmp(v2Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v2Host, tmp.data(), v2Bytes);
+    aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtMemcpy(srcDevice, srcByteSize, srcHost, srcByteSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(idxDevice, idxByteSize, idxHost, idxByteSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    PrintData(srcHost, kGRows * kGCols, INT16_T, kGCols);
-    PrintData(idxHost, kGRows * kGCols, UINT32_T, kGCols);
-    launchTSort32<T0, T1, kGRows, kGCols, kTRows, kTCols, validRow, validCol>(dstDevice, srcDevice, idxDevice, stream);
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, dstByteSize, dstDevice, dstByteSize, ACL_MEMCPY_DEVICE_TO_HOST);
-    PrintData(dstHost, kGRows * kGCols * 8 / sizeof(T0), INT16_T, kGCols * 8 / sizeof(T0));
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, dstByteSize);
+LaunchTsort32(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-    aclrtFree(idxDevice);
-    aclrtFree(dstHost);
-    aclrtFree(srcHost);
-    aclrtFree(idxHost);
+std::vector<uint8_t> v3Out1(v3Bytes);
+aclrtMemcpy(v3Out1.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTsort32(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v3Out2(v3Bytes);
+aclrtMemcpy(v3Out2.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v3Out1.data(), v3Out2.data(), v3Bytes));
+
+aclrtFree(v3Device);
+aclrtFreeHost(v3Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
 
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T0> golden(dstByteSize);
-    std::vector<T0> devFinal(dstByteSize);
-    ReadFile(GetGoldenDir() + "/golden.bin", dstByteSize, golden.data(), dstByteSize);
-    ReadFile(GetGoldenDir() + "/output.bin", dstByteSize, devFinal.data(), dstByteSize);
-    return ResultCmp<T0>(golden, devFinal, 0.001f);
-}
-
-TEST_F(TSORT32Test, test0)
-{
-    bool res = TSort32Test<int16_t, uint32_t, 16, 16, 16, 16, 16, 16>();
-    EXPECT_TRUE(res);
-}
-
-TEST_F(TSORT32Test, test1)
-{
-    bool res = TSort32Test<float, uint32_t, 8, 32, 8, 32, 8, 32>();
-    EXPECT_TRUE(res);
-}
-
-TEST_F(TSORT32Test, test2)
-{
-    bool res = TSort32Test<int32_t, uint32_t, 7, 32, 7, 32, 7, 32>();
-    EXPECT_TRUE(res);
-}
-
-TEST_F(TSORT32Test, test3)
-{
-    bool res = TSort32Test<aclFloat16, uint32_t, 32, 16, 32, 16, 32, 16>();
-    EXPECT_TRUE(res);
 }

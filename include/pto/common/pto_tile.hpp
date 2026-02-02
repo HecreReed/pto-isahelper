@@ -256,6 +256,34 @@ struct GlobalTensor {
 
     PTO_INTERNAL int GetShape(const int dim)
     {
+        // PTOAS compatibility: some generated kernels model a 2D global tensor as
+        // Shape<Rows, Cols> / Stride<RowStride, ColStride>, while the PTO ISA
+        // simulator expects the 2D matrix to live in dims 3/4 of a 5D tensor
+        // (Shape<1,1,1,Rows,Cols>).
+        //
+        // Map:
+        //   DIM_3 <- DIM_0, DIM_4 <- DIM_1, and DIM_0..2 are treated as 1.
+        static constexpr bool isPtoas2DCompat =
+            (staticShape[GlobalTensorDim::DIM_0] != DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_1] != DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_2] == DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_3] == DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_4] == DYNAMIC);
+        if constexpr (isPtoas2DCompat) {
+            switch (dim) {
+                case GlobalTensorDim::DIM_0:
+                case GlobalTensorDim::DIM_1:
+                case GlobalTensorDim::DIM_2:
+                    return 1;
+                case GlobalTensorDim::DIM_3:
+                    return GetShapeSize<staticShape[GlobalTensorDim::DIM_0]>(GlobalTensorDim::DIM_0);
+                case GlobalTensorDim::DIM_4:
+                    return GetShapeSize<staticShape[GlobalTensorDim::DIM_1]>(GlobalTensorDim::DIM_1);
+                default:
+                    return -1;
+            }
+        }
+
         switch (dim) {
             case GlobalTensorDim::DIM_0: return GetShapeSize<staticShape[GlobalTensorDim::DIM_0]>(dim);
             case GlobalTensorDim::DIM_1: return GetShapeSize<staticShape[GlobalTensorDim::DIM_1]>(dim);
@@ -268,6 +296,27 @@ struct GlobalTensor {
 
     PTO_INTERNAL int GetStride(const int dim)
     {
+        static constexpr bool isPtoas2DCompat =
+            (staticShape[GlobalTensorDim::DIM_0] != DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_1] != DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_2] == DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_3] == DYNAMIC) &&
+            (staticShape[GlobalTensorDim::DIM_4] == DYNAMIC);
+        if constexpr (isPtoas2DCompat) {
+            switch (dim) {
+                case GlobalTensorDim::DIM_0:
+                case GlobalTensorDim::DIM_1:
+                case GlobalTensorDim::DIM_2:
+                    return 1;
+                case GlobalTensorDim::DIM_3:
+                    return GetStrideSize<staticStride[GlobalTensorDim::DIM_0]>(GlobalTensorDim::DIM_0);
+                case GlobalTensorDim::DIM_4:
+                    return GetStrideSize<staticStride[GlobalTensorDim::DIM_1]>(GlobalTensorDim::DIM_1);
+                default:
+                    return -1;
+            }
+        }
+
         switch (dim) {
             case GlobalTensorDim::DIM_0: return GetStrideSize<staticStride[GlobalTensorDim::DIM_0]>(dim);
             case GlobalTensorDim::DIM_1: return GetStrideSize<staticStride[GlobalTensorDim::DIM_1]>(dim);

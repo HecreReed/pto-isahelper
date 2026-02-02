@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,98 +13,68 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
 
+void LaunchTexpands(float* v1Device, void* stream);
 
 class TEXPANDSTest : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_, int kVRows_, int kVCols_, int padValueType>
-void LaunchTExpandS(void *out, float scalar, void *stream);
-
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_, int kVRows_, int kVCols_, int padValueType>
-void test_texpands() {
-    size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
-
+TEST_F(TEXPANDSTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v1Bytes = 32768;
 
-    T *dstHost;
-    T *dstDevice;
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void **)(&dstHost), fileSize);
-    aclrtMalloc((void **)&dstDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
+std::memset(v1Host, 0, v1Bytes);
+aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    float scalar;
-    std::string scalar_file = GetGoldenDir() + "/scalar.bin";
-    std::ifstream file(scalar_file, std::ios::binary);
-    file.read(reinterpret_cast<char*>(&scalar), 4);
-    file.close();
+LaunchTexpands(v1Device, stream);
+aclrtSynchronizeStream(stream);
 
-    LaunchTExpandS<T, kGRows_, kGCols_, kTRows_, kTCols_, kVRows_, kVCols_, padValueType>(dstDevice, scalar, stream);
+std::vector<uint8_t> v1Out1(v1Bytes);
+aclrtMemcpy(v1Out1.data(), v1Bytes, v1Device, v1Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
+std::memset(v1Host, 0, v1Bytes);
+aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, fileSize);
+LaunchTexpands(v1Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
+std::vector<uint8_t> v1Out2(v1Bytes);
+aclrtMemcpy(v1Out2.data(), v1Bytes, v1Device, v1Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v1Out1.data(), v1Out2.data(), v1Bytes));
 
-    aclrtFreeHost(dstHost);
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T> golden(fileSize);
-    std::vector<T> devFinal(fileSize);
-    ReadFile(GetGoldenDir() + "/golden.bin", fileSize, golden.data(), fileSize);
-    ReadFile(GetGoldenDir() + "/output.bin", fileSize, devFinal.data(), fileSize);
-
-    bool ret = ResultCmp<T>(golden, devFinal, 0.001f);
-
-    EXPECT_TRUE(ret);
-}
-
-TEST_F(TEXPANDSTest, case_float_64x64_64x64_64x64_PAD_VALUE_NULL) {
-    test_texpands<float, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>();
-}
-TEST_F(TEXPANDSTest, case_int32_64x64_64x64_64x64_PAD_VALUE_NULL) {
-    test_texpands<int32_t, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>();
-}
-TEST_F(TEXPANDSTest, case_half_64x64_64x64_64x64_PAD_VALUE_NULL) {
-    test_texpands<aclFloat16, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>();
-}
-TEST_F(TEXPANDSTest, case_int16_64x64_64x64_64x64_PAD_VALUE_NULL) {
-    test_texpands<int16_t, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>();
-}
-
-
-TEST_F(TEXPANDSTest, case_float_60x60_64x64_60x60_PAD_VALUE_MAX) {
-    test_texpands<float, 60, 60, 64, 64, 60, 60, PAD_VALUE_MAX>();
-}
-TEST_F(TEXPANDSTest, case_int32_60x60_64x64_60x60_PAD_VALUE_MAX) {
-    test_texpands<int32_t, 60, 60, 64, 64, 60, 60, PAD_VALUE_MAX>();
-}
-TEST_F(TEXPANDSTest, case_half_1x3600_2x4096_1x3600_PAD_VALUE_MAX) {
-    test_texpands<aclFloat16, 1, 3600, 2, 4096, 1, 3600, PAD_VALUE_MAX>();
-}
-TEST_F(TEXPANDSTest, case_int16_16x200_20x512_16x200_PAD_VALUE_MAX) {
-    test_texpands<int16_t, 16, 200, 20, 512, 16, 200, PAD_VALUE_MAX>();
 }

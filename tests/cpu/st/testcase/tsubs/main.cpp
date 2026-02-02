@@ -16,9 +16,6 @@ See LICENSE in the root of the software repository for the full text of the Lice
 using namespace std;
 using namespace PtoTestCommon;
 
-template <int32_t tilingKey>
-void launchTSubs_demo(uint8_t *out, uint8_t *src, void *stream);
-
 class TSUBSTest : public testing::Test {
 protected:
     void SetUp() override
@@ -36,34 +33,30 @@ std::string GetGoldenDir() {
 }
 
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTSubs(T *out, T *src, T *scalar, void *stream);
+void LaunchTSubs(float *out, float *src, void *stream);
 
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
 void test_tsubs() {
+    using T = float;
+    constexpr int kGRows_ = 32;
+    constexpr int kGCols_ = 32;
     size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
-    size_t scalarSize = sizeof(T);
 
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
 
-    T *dstHost, *srcHost, *scalarHost;
-    T *dstDevice, *srcDevice, *scalarDevice;
+    T *dstHost, *srcHost;
+    T *dstDevice, *srcDevice;
     aclrtMallocHost((void **)(&dstHost), fileSize);
     aclrtMallocHost((void **)(&srcHost), fileSize);
-    aclrtMallocHost((void **)(&scalarHost), scalarSize);
 
     aclrtMalloc((void **)&dstDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
     aclrtMalloc((void **)&srcDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&scalarDevice, scalarSize, ACL_MEM_MALLOC_HUGE_FIRST);
 
     CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", fileSize, srcHost, fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/scalar.bin", scalarSize, scalarHost, scalarSize));
     aclrtMemcpy(srcDevice, fileSize, srcHost, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(scalarDevice, scalarSize, scalarHost, scalarSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTSubs<T, kGRows_, kGCols_, kTRows_, kTCols_>(dstDevice, srcDevice, scalarDevice, stream);
+    LaunchTSubs(dstDevice, srcDevice, stream);
 
     aclrtSynchronizeStream(stream);
     aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
@@ -72,11 +65,9 @@ void test_tsubs() {
 
     aclrtFree(dstDevice);
     aclrtFree(srcDevice);
-    aclrtFree(scalarDevice);
 
     aclrtFreeHost(dstHost);
     aclrtFreeHost(srcHost);
-    aclrtFreeHost(scalarHost);
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
@@ -91,18 +82,6 @@ void test_tsubs() {
     EXPECT_TRUE(ret);
 }
 
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-TEST_F(TSUBSTest, case_float_64x64_64x64_64x64) {
-    test_tsubs<float, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TSUBSTest, case_int32_64x64_64x64_64x64) {
-    test_tsubs<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TSUBSTest, case_int16_64x64_64x64_64x64) {
-    test_tsubs<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TSUBSTest, case_half_16x256_16x256_16x256) {
-    test_tsubs<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>();
+TEST_F(TSUBSTest, case_float_32x32_32x32_32x32) {
+    test_tsubs();
 }

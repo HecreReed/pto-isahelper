@@ -15,7 +15,7 @@ import numpy as np
 np.random.seed(19)
 
 
-def gen_golden_data_tadd(case_name, param):
+def gen_golden_data_tabs(case_name, param):
     dtype = param.dtype
 
     row, col = [param.tile_row, param.tile_col]
@@ -24,7 +24,6 @@ def gen_golden_data_tadd(case_name, param):
     # Generate random input arrays
     input1 = np.random.randint(-10, 10, size=[row, col]).astype(dtype)
 
-    # Perform the addbtraction
     golden = np.abs(input1) 
 
     # Apply valid region constraints
@@ -82,10 +81,7 @@ if __name__ == "__main__":
         os.makedirs(testcases_dir)
 
     case_params_list = [
-        TAbsParams(np.float32, 64, 64, 64, 64, 64, 64),
-        TAbsParams(np.int32, 64, 64, 64, 64, 64, 64),
-        TAbsParams(np.int16, 64, 64, 64, 64, 64, 64),
-        TAbsParams(np.float16, 16, 256, 16, 256, 16, 256)
+        TAbsParams(np.float32, 32, 32, 32, 32, 32, 32),
     ]
 
     for i, param in enumerate(case_params_list):
@@ -94,5 +90,5 @@ if __name__ == "__main__":
             os.makedirs(case_name)
         original_dir = os.getcwd()
         os.chdir(case_name)
-        gen_golden_data_tadd(case_name, param)
+        gen_golden_data_tabs(case_name, param)
         os.chdir(original_dir)

@@ -88,15 +88,9 @@ void tload_test()
 	aclrtMemcpy(logHost, sizeof(logHost), logDevice, sizeof(logHost), ACL_MEMCPY_DEVICE_TO_HOST);
 #endif	
 
-	std::ofstream inFile(GetGoldenDir()+"/input.bin", std::ios::binary | std::ios::out);
-	std::ofstream outFile(GetGoldenDir()+"/output.bin", std::ios::binary | std::ios::out);
-	std::ofstream goldFile(GetGoldenDir()+"/golden.bin", std::ios::binary | std::ios::out);
-	inFile.write((const char*)srcHost, actual_out_byteSize); 	
-	outFile.write((const char*)dstHost, actual_out_byteSize); 
-	goldFile.write((const char*)goldHost, actual_out_byteSize); 
-	inFile.close();
-	outFile.close();
-	goldFile.close();
+    CHECK_RESULT_GTEST(WriteFile(GetGoldenDir() + "/input.bin", srcHost, actual_out_byteSize));
+    CHECK_RESULT_GTEST(WriteFile(GetGoldenDir() + "/output.bin", dstHost, actual_out_byteSize));
+    CHECK_RESULT_GTEST(WriteFile(GetGoldenDir() + "/golden.bin", goldHost, actual_out_byteSize));
 
     aclrtFree(dstDevice);
     aclrtFree(srcDevice);

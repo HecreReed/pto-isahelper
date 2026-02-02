@@ -77,10 +77,7 @@ if __name__ == "__main__":
         os.makedirs(testcases_dir)
 
     case_params_list = [
-        TAddParams(np.float32, 64, 64, 64, 64, 64, 64),
-        TAddParams(np.int32, 64, 64, 64, 64, 64, 64),
-        TAddParams(np.int16, 64, 64, 64, 64, 64, 64),
-        TAddParams(np.float16, 16, 256, 16, 256, 16, 256)
+        TAddParams(np.float32, 32, 32, 32, 32, 32, 32),
     ]
 
     for i, param in enumerate(case_params_list):

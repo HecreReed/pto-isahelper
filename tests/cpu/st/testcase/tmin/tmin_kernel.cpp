@@ -1,55 +1,82 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
+    using namespace pto;
 
-using namespace pto;
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTMin( __gm__ T __out__ *out, __gm__ T __in__ *src0,  __gm__ T __in__ *src1) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    TileData src0Tile(kTRows_, kTCols_);
-    TileData src1Tile(kTRows_, kTCols_);
-    TileData dstTile(kTRows_, kTCols_);
-
-    GlobalData src0Global(src0);
-    GlobalData src1Global(src1);
-    GlobalData dstGlobal(out);
-
-    TLOAD(src0Tile, src0Global);
-    TLOAD(src1Tile, src1Global);
-    TMIN(dstTile, src0Tile, src1Tile);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void min_kernel_2d(__gm__ float* v1, __gm__ float* v2, __gm__ float* v3) {
+  unsigned v4 = 1;
+  unsigned v5 = 0;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  int64_t v10 = 8192;
+  using T = float;
+  unsigned v11 = (unsigned) v6;
+  unsigned v12 = v5 * v11;
+  unsigned v13 = v5 + v12;
+  unsigned v14 = (unsigned) v7;
+  unsigned v15 = v5 * v14;
+  unsigned v16 = v13 + v15;
+  __gm__ float* v17 = v1 + v16;
+  using GTShape_5450874320 = pto::Shape<32, 32>;
+  using GTStride_5450874320 = pto::Stride<32, 1>;
+  GTShape_5450874320 v18 = GTShape_5450874320();
+  GTStride_5450874320 v19 = GTStride_5450874320();
+  using GT_5450874320 = GlobalTensor<float, GTShape_5450874320, GTStride_5450874320>;
+  GT_5450874320 v20 = GT_5450874320((__gm__ float*)v17, v18, v19);
+  unsigned v21 = (unsigned) v6;
+  unsigned v22 = v5 * v21;
+  unsigned v23 = v5 + v22;
+  unsigned v24 = (unsigned) v7;
+  unsigned v25 = v5 * v24;
+  unsigned v26 = v23 + v25;
+  __gm__ float* v27 = v2 + v26;
+  using GTShape_5450874880 = pto::Shape<32, 32>;
+  using GTStride_5450874880 = pto::Stride<32, 1>;
+  GTShape_5450874880 v28 = GTShape_5450874880();
+  GTStride_5450874880 v29 = GTStride_5450874880();
+  using GT_5450874880 = GlobalTensor<float, GTShape_5450874880, GTStride_5450874880>;
+  GT_5450874880 v30 = GT_5450874880((__gm__ float*)v27, v28, v29);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v31;
+  TASSIGN(v31, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v32;
+  TASSIGN(v32, v9);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v33;
+  TASSIGN(v33, v10);
+  TLOAD(v31, v20);
+  TLOAD(v32, v30);
+  TMIN(v33, v31, v32);
+  unsigned v34 = (unsigned) v6;
+  unsigned v35 = v5 * v34;
+  unsigned v36 = v5 + v35;
+  unsigned v37 = (unsigned) v7;
+  unsigned v38 = v5 * v37;
+  unsigned v39 = v36 + v38;
+  __gm__ float* v40 = v3 + v39;
+  using GTShape_5450875296 = pto::Shape<32, 32>;
+  using GTStride_5450875296 = pto::Stride<32, 1>;
+  GTShape_5450875296 v41 = GTShape_5450875296();
+  GTStride_5450875296 v42 = GTStride_5450875296();
+  using GT_5450875296 = GlobalTensor<float, GTShape_5450875296, GTStride_5450875296>;
+  GT_5450875296 v43 = GT_5450875296((__gm__ float*)v40, v41, v42);
+  TSTORE(v43, v33);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTMin(T *out, T *src0, T *src1, void *stream)
-{
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTMin<half, kGRows_, kGCols_, kTRows_, kTCols_>((half*)(out), (half*)(src0), (half*)(src1));
-    else 
-        runTMin<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src0, src1);
-}
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-template void LaunchTMin<float, NUM_64, NUM_64, NUM_64, NUM_64>(float *out, float *src0, float *src1, void *stream);
-template void LaunchTMin<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>(int32_t *out, int32_t *src0, int32_t *src1,
-                                                                  void *stream);
-template void LaunchTMin<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>(aclFloat16 *out, aclFloat16 *src0,
-                                                                       aclFloat16 *src1, void *stream);
-template void LaunchTMin<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>(int16_t *out, int16_t *src0, int16_t *src1,
-                                                                  void *stream);
+    void LaunchTmin(float* v3, float* v1, float* v2, void* stream)
+    {
+        (void)stream;
+        min_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2, (__gm__ float*)v3);
+    }

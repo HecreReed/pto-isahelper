@@ -1,60 +1,99 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include "pto/pto-inst.hpp"
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
+    using namespace pto;
 
-using namespace pto;
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTSubc( __gm__ T __out__ *out, __gm__ T __in__ *src0, __gm__ T __in__ *src1, __gm__ T __in__ *src2) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    TileData src0Tile(kTRows_, kTCols_);
-    TileData src1Tile(kTRows_, kTCols_);
-    TileData src2Tile(kTRows_, kTCols_);
-    TileData dstTile(kTRows_, kTCols_);
-
-    GlobalData src0Global(src0);
-    GlobalData src1Global(src1);
-    GlobalData src2Global(src2);
-    GlobalData dstGlobal(out);
-
-    TLOAD(src0Tile, src0Global);
-    TLOAD(src1Tile, src1Global);
-    TLOAD(src2Tile, src2Global);
-    TSUBC(dstTile, src0Tile, src1Tile, src2Tile);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void subc_kernel_2d(__gm__ float* v1, __gm__ float* v2, __gm__ float* v3, __gm__ float* v4) {
+  unsigned v5 = 1;
+  unsigned v6 = 0;
+  int32_t v7 = 32;
+  int32_t v8 = 1;
+  int64_t v9 = 0;
+  int64_t v10 = 4096;
+  int64_t v11 = 8192;
+  int64_t v12 = 12288;
+  using T = float;
+  unsigned v13 = (unsigned) v7;
+  unsigned v14 = v6 * v13;
+  unsigned v15 = v6 + v14;
+  unsigned v16 = (unsigned) v8;
+  unsigned v17 = v6 * v16;
+  unsigned v18 = v15 + v17;
+  __gm__ float* v19 = v1 + v18;
+  using GTShape_4880365232 = pto::Shape<32, 32>;
+  using GTStride_4880365232 = pto::Stride<32, 1>;
+  GTShape_4880365232 v20 = GTShape_4880365232();
+  GTStride_4880365232 v21 = GTStride_4880365232();
+  using GT_4880365232 = GlobalTensor<float, GTShape_4880365232, GTStride_4880365232>;
+  GT_4880365232 v22 = GT_4880365232((__gm__ float*)v19, v20, v21);
+  unsigned v23 = (unsigned) v7;
+  unsigned v24 = v6 * v23;
+  unsigned v25 = v6 + v24;
+  unsigned v26 = (unsigned) v8;
+  unsigned v27 = v6 * v26;
+  unsigned v28 = v25 + v27;
+  __gm__ float* v29 = v2 + v28;
+  using GTShape_4880365792 = pto::Shape<32, 32>;
+  using GTStride_4880365792 = pto::Stride<32, 1>;
+  GTShape_4880365792 v30 = GTShape_4880365792();
+  GTStride_4880365792 v31 = GTStride_4880365792();
+  using GT_4880365792 = GlobalTensor<float, GTShape_4880365792, GTStride_4880365792>;
+  GT_4880365792 v32 = GT_4880365792((__gm__ float*)v29, v30, v31);
+  unsigned v33 = (unsigned) v7;
+  unsigned v34 = v6 * v33;
+  unsigned v35 = v6 + v34;
+  unsigned v36 = (unsigned) v8;
+  unsigned v37 = v6 * v36;
+  unsigned v38 = v35 + v37;
+  __gm__ float* v39 = v3 + v38;
+  using GTShape_4880366208 = pto::Shape<32, 32>;
+  using GTStride_4880366208 = pto::Stride<32, 1>;
+  GTShape_4880366208 v40 = GTShape_4880366208();
+  GTStride_4880366208 v41 = GTStride_4880366208();
+  using GT_4880366208 = GlobalTensor<float, GTShape_4880366208, GTStride_4880366208>;
+  GT_4880366208 v42 = GT_4880366208((__gm__ float*)v39, v40, v41);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v43;
+  TASSIGN(v43, v9);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v44;
+  TASSIGN(v44, v10);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v45;
+  TASSIGN(v45, v11);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v46;
+  TASSIGN(v46, v12);
+  TLOAD(v43, v22);
+  TLOAD(v44, v32);
+  TLOAD(v45, v42);
+  TSUBC(v46, v43, v44, v45);
+  unsigned v47 = (unsigned) v7;
+  unsigned v48 = v6 * v47;
+  unsigned v49 = v6 + v48;
+  unsigned v50 = (unsigned) v8;
+  unsigned v51 = v6 * v50;
+  unsigned v52 = v49 + v51;
+  __gm__ float* v53 = v4 + v52;
+  using GTShape_4880367280 = pto::Shape<32, 32>;
+  using GTStride_4880367280 = pto::Stride<32, 1>;
+  GTShape_4880367280 v54 = GTShape_4880367280();
+  GTStride_4880367280 v55 = GTStride_4880367280();
+  using GT_4880367280 = GlobalTensor<float, GTShape_4880367280, GTStride_4880367280>;
+  GT_4880367280 v56 = GT_4880367280((__gm__ float*)v53, v54, v55);
+  TSTORE(v56, v46);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTSubc(T *out, T *src0, T *src1, T *src2, void *stream)
-{
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTSubc<half, kGRows_, kGCols_, kTRows_, kTCols_>((half*)(out), (half*)(src0), (half*)(src1), (half*)(src2));
-    else 
-        runTSubc<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src0, src1, src2);
-}
-
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-template void LaunchTSubc<float, NUM_64, NUM_64, NUM_64, NUM_64>(float *out, float *src0, float *src1, float *src2,
-                                                                 void *stream);
-template void LaunchTSubc<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>(int32_t *out, int32_t *src0, int32_t *src1,
-                                                                   int32_t *src2, void *stream);
-template void LaunchTSubc<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>(aclFloat16 *out, aclFloat16 *src0,
-                                                                        aclFloat16 *src1, aclFloat16 *src2,
-                                                                        void *stream);
-template void LaunchTSubc<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>(int16_t *out, int16_t *src0, int16_t *src1,
-                                                                   int16_t *src2, void *stream);
+    void LaunchTsubc(float* v4, float* v1, float* v2, float* v3, void* stream)
+    {
+        (void)stream;
+        subc_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2, (__gm__ float*)v3, (__gm__ float*)v4);
+    }

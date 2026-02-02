@@ -1,82 +1,67 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/pto_tile.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
-using namespace std;
-using namespace pto;
+    using namespace pto;
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-inline AICORE void runTTRANS( __gm__ T __out__ *out, __gm__ T __in__ *src) {
-    using DynShapeDim4 = pto::Shape<-1, -1, -1, -1, -1>;
-    using DynStridDim4 = pto::Stride<-1, -1, -1, -1, -1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim4, DynStridDim4>;
-
-    constexpr uint16_t aligned_Rows = ( (kTRows_ * sizeof(T) + 31) / 32 ) * (32 / sizeof(T));
-    constexpr uint16_t aligned_Cols = ( (kTCols_ * sizeof(T) + 31) / 32 ) * (32 / sizeof(T));
-
-    using TileDataSrc = Tile<TileType::Vec, T, kTRows_, aligned_Cols, BLayout::RowMajor>;
-    using TileDataDst = Tile<TileType::Vec, T, kTCols_, aligned_Rows, BLayout::RowMajor>;
-    using TileDataTmp = Tile<TileType::Vec, T, kTCols_, aligned_Rows, BLayout::RowMajor>;
-
-    TileDataSrc srcTile;
-    TileDataDst dstTile;
-    TileDataDst tmpTile;
-
-    TASSIGN(srcTile, 0x0);
-    TASSIGN(dstTile, 0x20000);
-    TASSIGN(tmpTile, 0x30000);
-
-    int offset = 0;
-
-    GlobalData srcGlobal(src + offset,
-                         pto::Shape(1, 1, 1, kGRows_, kGCols_),
-                         pto::Stride(1, 1, 1, kGCols_, 1));
-
-    GlobalData dstGlobal(out + offset,
-                         pto::Shape(1, 1, 1, kGCols_, kGRows_),
-                         pto::Stride(1, 1, 1, kGRows_, 1));
-
-    TLOAD(srcTile, srcGlobal);
-
-    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-
-    TTRANS(dstTile, srcTile, tmpTile);
-
-    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-
-    TSTORE(dstGlobal, dstTile);
-
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void vec_transpose_kernel_2d(__gm__ float* v1, __gm__ float* v2) {
+  unsigned v3 = 1;
+  unsigned v4 = 0;
+  int32_t v5 = 32;
+  int32_t v6 = 1;
+  int64_t v7 = 0;
+  int64_t v8 = 4096;
+  using T = float;
+  unsigned v9 = (unsigned) v5;
+  unsigned v10 = v4 * v9;
+  unsigned v11 = v4 + v10;
+  unsigned v12 = (unsigned) v6;
+  unsigned v13 = v4 * v12;
+  unsigned v14 = v11 + v13;
+  __gm__ float* v15 = v1 + v14;
+  using GTShape_5350209104 = pto::Shape<32, 32>;
+  using GTStride_5350209104 = pto::Stride<32, 1>;
+  GTShape_5350209104 v16 = GTShape_5350209104();
+  GTStride_5350209104 v17 = GTStride_5350209104();
+  using GT_5350209104 = GlobalTensor<float, GTShape_5350209104, GTStride_5350209104>;
+  GT_5350209104 v18 = GT_5350209104((__gm__ float*)v15, v16, v17);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v19;
+  TASSIGN(v19, v7);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v20;
+  TASSIGN(v20, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v21;
+  TASSIGN(v21, v8);
+  TLOAD(v19, v18);
+  TTRANS(v21, v19, v20);
+  unsigned v22 = (unsigned) v5;
+  unsigned v23 = v4 * v22;
+  unsigned v24 = v4 + v23;
+  unsigned v25 = (unsigned) v6;
+  unsigned v26 = v4 * v25;
+  unsigned v27 = v24 + v26;
+  __gm__ float* v28 = v2 + v27;
+  using GTShape_5350210624 = pto::Shape<32, 32>;
+  using GTStride_5350210624 = pto::Stride<32, 1>;
+  GTShape_5350210624 v29 = GTShape_5350210624();
+  GTStride_5350210624 v30 = GTStride_5350210624();
+  using GT_5350210624 = GlobalTensor<float, GTShape_5350210624, GTStride_5350210624>;
+  GT_5350210624 v31 = GT_5350210624((__gm__ float*)v28, v29, v30);
+  TSTORE(v31, v21);
+  return;
 }
 
-
-extern "C" __global__ AICORE void launchTTRANS_1(__gm__ uint8_t *out, __gm__ uint8_t *src) {
-    constexpr uint32_t M = 128;
-    constexpr uint32_t N = 128;
-    constexpr uint32_t K = 128;
-    constexpr uint32_t L = 128;
-    runTTRANS<float, M, N, K, L>(reinterpret_cast<__gm__ float *>(out), reinterpret_cast<__gm__ float *>(src)); 
-}
-
-
-template <int32_t tilingKey>
-void launchTTRANS(uint8_t *out, uint8_t *src, void *stream)
-{
-    if constexpr (tilingKey == 1) {
-        launchTTRANS_1(out, src);
+    void LaunchTtrans(float* v2, float* v1, void* stream)
+    {
+        (void)stream;
+        vec_transpose_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2);
     }
-}
-
-template void launchTTRANS<1>(uint8_t *out, uint8_t *src, void *stream);

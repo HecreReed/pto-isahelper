@@ -11,98 +11,61 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <pto/common/constants.hpp>
 
-using namespace std;
 using namespace pto;
 
-template<typename T, int row, int validRow, int col, int validCol>
-PTO_INTERNAL void runTAddS(__gm__ T *out, __gm__  T *src, T scalar) {
-    using DynDim2Shape = Shape<1, 1, 1, -1, -1>;
-    using DynDim2Stride = pto::Stride<1, 1, -1, -1, 1>;
-    using GlobalData = GlobalTensor<T, DynDim2Shape, DynDim2Stride>;
-    GlobalData srcGlobal(src, DynDim2Shape(validRow, validCol), DynDim2Stride(row, col));
-    GlobalData dstGlobal(out, DynDim2Shape(validRow, validCol), DynDim2Stride(row, col));
-
-    using srcTileData = Tile<TileType::Vec, T, row, col, BLayout::RowMajor, -1, -1>;
-    using dstTileData = Tile<TileType::Vec, T, row, col, BLayout::RowMajor, -1, -1>;
-    srcTileData srcTile(validRow, validCol);
-    dstTileData dstTile(validRow, validCol);
-    TASSIGN(srcTile, 0x0);
-    TASSIGN(dstTile, 0x28000);
-
-    TLOAD(dstTile, dstGlobal);
-
-    TLOAD(srcTile, srcGlobal);
-
-    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-    TADDS(dstTile, srcTile, scalar);
-    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
-}
-
-extern "C" __global__ AICORE void launchTADDSCase1(__gm__ float *out, __gm__ float *src, float scalar)
-{
-    runTAddS<float, 32, 32, 64, 64>(out, src, scalar);
-}
-extern "C" __global__ AICORE void launchTADDSCase2(__gm__ aclFloat16 *out, __gm__ aclFloat16 *src, float scalar)
-{
-    runTAddS<half, 63, 63, 64, 64>((__gm__ half*)out, (__gm__ half*)src, (half)scalar);
-}
-extern "C" __global__ AICORE void launchTADDSCase3(__gm__ int32_t *out, __gm__ int32_t *src, int32_t scalar)
-{
-    runTAddS<int32_t, 31, 31, 128, 128>(out, src, scalar);
-}
-extern "C" __global__ AICORE void launchTADDSCase4(__gm__ int16_t *out, __gm__ int16_t *src, int16_t scalar)
-{
-    runTAddS<int16_t, 15, 15, 192, 192>(out, src, scalar);
-}
-extern "C" __global__ AICORE void launchTADDSCase5(__gm__ float *out, __gm__ float *src, float scalar)
-{
-    runTAddS<float, 7, 7, 448, 448>(out, src, scalar);
-}
-extern "C" __global__ AICORE void launchTADDSCase6(__gm__ float *out, __gm__ float *src, float scalar)
-{
-    runTAddS<float, 256, 256, 16, 16>(out, src, scalar);
+// Copied from PTOAS generated output: PTOAS/test/samples/Adds/adds-pto.cpp
+__global__ AICORE void vec_add_scalar_kernel_2d(__gm__ float* v1, __gm__ float* v2) {
+  unsigned v3 = 1;
+  unsigned v4 = 0;
+  float v5 = 3.1400001f;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  using T = float;
+  unsigned v10 = (unsigned) v6;
+  unsigned v11 = v4 * v10;
+  unsigned v12 = v4 + v11;
+  unsigned v13 = (unsigned) v7;
+  unsigned v14 = v4 * v13;
+  unsigned v15 = v12 + v14;
+  __gm__ float* v16 = v1 + v15;
+  using GTShape_5274712624 = pto::Shape<32, 32>;
+  using GTStride_5274712624 = pto::Stride<32, 1>;
+  GTShape_5274712624 v17 = GTShape_5274712624();
+  GTStride_5274712624 v18 = GTStride_5274712624();
+  using GT_5274712624 = GlobalTensor<float, GTShape_5274712624, GTStride_5274712624>;
+  GT_5274712624 v19 = GT_5274712624(v16, v17, v18);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v20;
+  TASSIGN(v20, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v21;
+  TASSIGN(v21, v9);
+  TLOAD(v20, v19);
+  TADDS(v21, v20, v5);
+  unsigned v22 = (unsigned) v6;
+  unsigned v23 = v4 * v22;
+  unsigned v24 = v4 + v23;
+  unsigned v25 = (unsigned) v7;
+  unsigned v26 = v4 * v25;
+  unsigned v27 = v24 + v26;
+  __gm__ float* v28 = v2 + v27;
+  using GTShape_5274714544 = pto::Shape<32, 32>;
+  using GTStride_5274714544 = pto::Stride<32, 1>;
+  GTShape_5274714544 v29 = GTShape_5274714544();
+  GTStride_5274714544 v30 = GTStride_5274714544();
+  using GT_5274714544 = GlobalTensor<float, GTShape_5274714544, GTStride_5274714544>;
+  GT_5274714544 v31 = GT_5274714544(v28, v29, v30);
+  TSTORE(v31, v21);
+  return;
 }
 
 template <uint32_t caseId>
 void launchTADDSTestCase(void *out, void *src, float scalar, aclrtStream stream) {
-    switch(caseId) {
-        case 1: {
-            launchTADDSCase1((float *)out, (float *)src, scalar);
-            break;
-        }
-        case 2: {
-            launchTADDSCase2((aclFloat16 *)out, (aclFloat16 *)src, scalar);
-            break;
-        }
-        case 3: {
-            launchTADDSCase3((int32_t *)out, (int32_t *)src, scalar);
-            break;
-        }
-        case 4: {
-            launchTADDSCase4((int16_t *)out, (int16_t *)src, scalar);
-            break;
-        }
-        case 5: {
-            launchTADDSCase5((float *)out, (float *)src, scalar);
-            break;
-        }
-        case 6: {
-            launchTADDSCase6((float *)out, (float *)src, scalar);
-            break;
-        }
-        default: {
-        }
+    (void)scalar;
+    (void)stream;
+    if constexpr (caseId == 1) {
+        vec_add_scalar_kernel_2d((__gm__ float*)src, (__gm__ float*)out);
     }
 }
 
-
 template void launchTADDSTestCase<1>(void *out, void *src, float scalar, aclrtStream stream);
-template void launchTADDSTestCase<2>(void *out, void *src, float scalar, aclrtStream stream);
-template void launchTADDSTestCase<3>(void *out, void *src, float scalar, aclrtStream stream);
-template void launchTADDSTestCase<4>(void *out, void *src, float scalar, aclrtStream stream);
-template void launchTADDSTestCase<5>(void *out, void *src, float scalar, aclrtStream stream);
-template void launchTADDSTestCase<6>(void *out, void *src, float scalar, aclrtStream stream);

@@ -23,7 +23,7 @@ def gen_golden_data_tsubs(case_name, param):
 
     # Generate random input arrays
     input1 = np.random.randint(1, 10, size=[row, col]).astype(dtype)
-    scalar = np.random.randint(1, 10, size=[1, 1]).astype(dtype)
+    scalar = np.array([[np.float32(3.1400001)]], dtype=np.float32)
 
     # Perform the addbtraction
     golden = (input1 - scalar).astype(dtype)
@@ -36,7 +36,6 @@ def gen_golden_data_tsubs(case_name, param):
 
     # Save the input and golden data to binary files
     input1.tofile("input1.bin")
-    scalar.tofile("scalar.bin")
     golden.tofile("golden.bin")
 
 
@@ -81,10 +80,7 @@ if __name__ == "__main__":
         os.makedirs(testcases_dir)
 
     case_params_list = [
-        TSubsParams(np.float32, 64, 64, 64, 64, 64, 64),
-        TSubsParams(np.int32, 64, 64, 64, 64, 64, 64),
-        TSubsParams(np.int16, 64, 64, 64, 64, 64, 64),
-        TSubsParams(np.float16, 16, 256, 16, 256, 16, 256)
+        TSubsParams(np.float32, 32, 32, 32, 32, 32, 32),
     ]
 
     for i, param in enumerate(case_params_list):

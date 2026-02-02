@@ -1,58 +1,70 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
+    using namespace pto;
 
-using namespace pto;
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTAddsc( __gm__ T __out__ *out, __gm__ T __in__ *src0, __gm__ T __in__ *scalar, __gm__ T __in__ *src1) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    TileData src0Tile(kTRows_, kTCols_);
-    TileData src1Tile(kTRows_, kTCols_);
-    TileData dstTile(kTRows_, kTCols_);
-
-    GlobalData src0Global(src0);
-    GlobalData src1Global(src1);
-    GlobalData dstGlobal(out);
-
-    TLOAD(src0Tile, src0Global);
-    TLOAD(src1Tile, src1Global);
-    TADDSC(dstTile, src0Tile, scalar[0], src1Tile);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void vec_add_scalar_kernel_2d(__gm__ float* v1, __gm__ float* v2) {
+  unsigned v3 = 1;
+  unsigned v4 = 0;
+  float v5 = 3.1400001f;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  int64_t v10 = 8192;
+  using T = float;
+  unsigned v11 = (unsigned) v6;
+  unsigned v12 = v4 * v11;
+  unsigned v13 = v4 + v12;
+  unsigned v14 = (unsigned) v7;
+  unsigned v15 = v4 * v14;
+  unsigned v16 = v13 + v15;
+  __gm__ float* v17 = v1 + v16;
+  using GTShape_4796562240 = pto::Shape<32, 32>;
+  using GTStride_4796562240 = pto::Stride<32, 1>;
+  GTShape_4796562240 v18 = GTShape_4796562240();
+  GTStride_4796562240 v19 = GTStride_4796562240();
+  using GT_4796562240 = GlobalTensor<float, GTShape_4796562240, GTStride_4796562240>;
+  GT_4796562240 v20 = GT_4796562240((__gm__ float*)v17, v18, v19);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v21;
+  TASSIGN(v21, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v22;
+  TASSIGN(v22, v9);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v23;
+  TASSIGN(v23, v10);
+  TLOAD(v21, v20);
+  TLOAD(v22, v20);
+  TADDSC(v23, v21, v5, v22);
+  unsigned v24 = (unsigned) v6;
+  unsigned v25 = v4 * v24;
+  unsigned v26 = v4 + v25;
+  unsigned v27 = (unsigned) v7;
+  unsigned v28 = v4 * v27;
+  unsigned v29 = v26 + v28;
+  __gm__ float* v30 = v2 + v29;
+  using GTShape_4796564496 = pto::Shape<32, 32>;
+  using GTStride_4796564496 = pto::Stride<32, 1>;
+  GTShape_4796564496 v31 = GTShape_4796564496();
+  GTStride_4796564496 v32 = GTStride_4796564496();
+  using GT_4796564496 = GlobalTensor<float, GTShape_4796564496, GTStride_4796564496>;
+  GT_4796564496 v33 = GT_4796564496((__gm__ float*)v30, v31, v32);
+  TSTORE(v33, v23);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTAddsc(T *out, T *src0, T *scalar, T *src1, void *stream)
-{
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTAddsc<half, kGRows_, kGCols_, kTRows_, kTCols_>((half*)(out), (half*)(src0), (half*)(scalar),
-                                                            (half*)(src1));
-    else
-        runTAddsc<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src0, scalar, src1);
-}
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-template void LaunchTAddsc<float, NUM_64, NUM_64, NUM_64, NUM_64>(float *out, float *src0, float *scalar, float *src1,
-                                                                  void *stream);
-template void LaunchTAddsc<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>(int32_t *out, int32_t *src0, int32_t *scalar,
-                                                                    int32_t *src1, void *stream);
-template void LaunchTAddsc<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>(aclFloat16 *out, aclFloat16 *src0,
-                                                                         aclFloat16 *scalar, aclFloat16 *src1,
-                                                                         void *stream);
-template void LaunchTAddsc<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>(int16_t *out, int16_t *src0, int16_t *scalar,
-                                                                    int16_t *src1, void *stream);
+    void LaunchTaddsc(float* v2, float* v1, void* stream)
+    {
+        (void)stream;
+        vec_add_scalar_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2);
+    }

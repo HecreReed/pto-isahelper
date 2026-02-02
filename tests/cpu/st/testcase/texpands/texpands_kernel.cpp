@@ -1,70 +1,49 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
-using namespace pto;
+    using namespace pto;
 
-#define PAD_VALUE_NULL (-100)
-#define PAD_VALUE_MAX (1)
-#define PAD_VALUE_MIN (-1)
-#define SFRACTAL_SIZE (512)
-
-template <typename T, int kTRows_, int kTCols_, int paddingValueType>
-struct TileDataSelector;
-
-template <typename T, int kTRows_, int kTCols_>
-struct TileDataSelector<T, kTRows_, kTCols_, PAD_VALUE_NULL> {
-    using Type = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1, SLayout::NoneBox, SFRACTAL_SIZE, PadValue::Null>;
-};
-
-template <typename T, int kTRows_, int kTCols_>
-struct TileDataSelector<T, kTRows_, kTCols_, PAD_VALUE_MAX> {
-    using Type = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1, SLayout::NoneBox, SFRACTAL_SIZE, PadValue::Max>;
-};
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_, int kVRows_, int kVCols_, int padValueType>
-__global__ AICORE void runTEXPANDS( __gm__ T __out__ *out, T scalar) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = pto::Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = typename TileDataSelector<T, kTRows_, kTCols_, padValueType>::Type;
-
-    TileData dstTile(kVRows_, kVCols_);
-    TASSIGN(dstTile, 0x0 + 0x400);
-
-    GlobalData dstGlobal(out );
-
-    TEXPANDS(dstTile, scalar);
-    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void vec_expand_scalar_kernel_2d(__gm__ float* v1) {
+  unsigned v2 = 1;
+  unsigned v3 = 0;
+  float v4 = 3.1400001f;
+  int32_t v5 = 32;
+  int32_t v6 = 1;
+  int64_t v7 = 0;
+  using T = float;
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v8;
+  TASSIGN(v8, v7);
+  TEXPANDS(v8, v4);
+  unsigned v9 = (unsigned) v5;
+  unsigned v10 = v3 * v9;
+  unsigned v11 = v3 + v10;
+  unsigned v12 = (unsigned) v6;
+  unsigned v13 = v3 * v12;
+  unsigned v14 = v11 + v13;
+  __gm__ float* v15 = v1 + v14;
+  using GTShape_5450892960 = pto::Shape<32, 32>;
+  using GTStride_5450892960 = pto::Stride<32, 1>;
+  GTShape_5450892960 v16 = GTShape_5450892960();
+  GTStride_5450892960 v17 = GTStride_5450892960();
+  using GT_5450892960 = GlobalTensor<float, GTShape_5450892960, GTStride_5450892960>;
+  GT_5450892960 v18 = GT_5450892960((__gm__ float*)v15, v16, v17);
+  TSTORE(v18, v8);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_, int kVRows_, int kVCols_, int padValueType>
-void LaunchTExpandS(void *out, float scalar, void *stream)
-{
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTEXPANDS<half, kGRows_, kGCols_, kTRows_, kTCols_, kVRows_, kVCols_, padValueType>((half *) out, static_cast<half>(scalar));
-    else 
-        runTEXPANDS<T, kGRows_, kGCols_, kTRows_, kTCols_, kVRows_, kVCols_, padValueType>((T *) out, scalar);
-}
-
-template void LaunchTExpandS<float, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<int32_t, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<aclFloat16, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<int16_t, 64, 64, 64, 64, 64, 64, PAD_VALUE_NULL>(void *out, float scalar, void *stream);
-
-template void LaunchTExpandS<float, 60, 60, 64, 64, 60, 60, PAD_VALUE_MAX>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<int32_t, 60, 60, 64, 64, 60, 60, PAD_VALUE_MAX>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<aclFloat16, 1, 3600, 2, 4096, 1, 3600, PAD_VALUE_MAX>(void *out, float scalar, void *stream);
-template void LaunchTExpandS<int16_t, 16, 200, 20, 512, 16, 200, PAD_VALUE_MAX>(void *out, float scalar, void *stream);
+    void LaunchTexpands(float* v1, void* stream)
+    {
+        (void)stream;
+        vec_expand_scalar_kernel_2d((__gm__ float*)v1);
+    }

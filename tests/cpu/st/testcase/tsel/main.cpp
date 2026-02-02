@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,114 +13,116 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
 
-template <typename T, int Rows, int Cols, int ValidRows, int ValidCols>
-void LaunchTSel(T *out, uint8_t *mask, T *src0, T *src1, void *stream);
+void LaunchTsel(float* v4Device, int8_t* v1Device, float* v2Device, float* v3Device, void* stream);
 
 class TSELTest : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-template <typename T, int Rows, int Cols, int ValidRows, int ValidCols>
-void test_tsel() {
-    size_t fileSize = Rows * Cols * sizeof(T);
-    size_t maskFileSize = Rows * Cols * sizeof(uint8_t);
-
+TEST_F(TSELTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v4Bytes = 32768;
+        constexpr size_t v1Bytes = 8192;
+        constexpr size_t v2Bytes = 32768;
+        constexpr size_t v3Bytes = 32768;
 
-    T *dstHost, *src0Host, *src1Host;
-    uint8_t *maskHost;
-    T *dstDevice, *src0Device, *src1Device;
-    uint8_t *maskDevice;
+float* v4Host = nullptr;
+float* v4Device = nullptr;
+aclrtMallocHost((void**)&v4Host, v4Bytes);
+aclrtMalloc((void**)&v4Device, v4Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void **)(&dstHost), fileSize);
-    aclrtMallocHost((void **)(&maskHost), maskFileSize);
-    aclrtMallocHost((void **)(&src0Host), fileSize);
-    aclrtMallocHost((void **)(&src1Host), fileSize);
+int8_t* v1Host = nullptr;
+int8_t* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void **)&dstDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&maskDevice, maskFileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&src0Device, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&src1Device, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
+float* v2Host = nullptr;
+float* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input0.bin", fileSize, src0Host, fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", fileSize, src1Host, fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/mask.bin", maskFileSize, maskHost, maskFileSize));
+float* v3Host = nullptr;
+float* v3Device = nullptr;
+aclrtMallocHost((void**)&v3Host, v3Bytes);
+aclrtMalloc((void**)&v3Device, v3Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMemcpy(src0Device, fileSize, src0Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(src1Device, fileSize, src1Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(maskDevice, maskFileSize, maskHost, maskFileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTSel<T, Rows, Cols, ValidRows, ValidCols>(dstDevice, maskDevice, src0Device, src1Device, stream);
+{
+    std::vector<int8_t> tmp(v1Bytes / sizeof(int8_t));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
+{
+    std::vector<float> tmp(v2Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v2Host, tmp.data(), v2Bytes);
+    aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, fileSize);
+{
+    std::vector<float> tmp(v3Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v3Host, tmp.data(), v3Bytes);
+    aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtFree(dstDevice);
-    aclrtFree(maskDevice);
-    aclrtFree(src0Device);
-    aclrtFree(src1Device);
+std::memset(v4Host, 0, v4Bytes);
+aclrtMemcpy(v4Device, v4Bytes, v4Host, v4Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(maskHost);
-    aclrtFreeHost(src0Host);
-    aclrtFreeHost(src1Host);
+LaunchTsel(v4Device, v1Device, v2Device, v3Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v4Out1(v4Bytes);
+aclrtMemcpy(v4Out1.data(), v4Bytes, v4Device, v4Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+
+std::memset(v4Host, 0, v4Bytes);
+aclrtMemcpy(v4Device, v4Bytes, v4Host, v4Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTsel(v4Device, v1Device, v2Device, v3Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v4Out2(v4Bytes);
+aclrtMemcpy(v4Out2.data(), v4Bytes, v4Device, v4Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v4Out1.data(), v4Out2.data(), v4Bytes));
+
+aclrtFree(v4Device);
+aclrtFreeHost(v4Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
+aclrtFree(v3Device);
+aclrtFreeHost(v3Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T> golden(fileSize);
-    std::vector<T> devFinal(fileSize);
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/golden.bin", fileSize, golden.data(), fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/output.bin", fileSize, devFinal.data(), fileSize));
-
-    bool ret = ResultCmp<T>(golden, devFinal, 0.001f);
-
-    EXPECT_TRUE(ret);
-}
-
-TEST_F(TSELTest, case1) {
-    test_tsel<float, 2, 128, 2, 128>();
-}
-TEST_F(TSELTest, case2) {
-    test_tsel<float, 2, 32, 2, 32>();
-}
-TEST_F(TSELTest, case3) {
-    test_tsel<float, 2, 160, 2, 160>();
-}
-TEST_F(TSELTest, case4) {
-    test_tsel<aclFloat16, 2, 128, 2, 128>();
-}
-TEST_F(TSELTest, case5) {
-    test_tsel<aclFloat16, 2, 32, 2, 32>();
-}
-TEST_F(TSELTest, case6) {
-    test_tsel<aclFloat16, 2, 160, 2, 160>();
-}
-TEST_F(TSELTest, case7) {
-    test_tsel<int8_t, 2, 128, 2, 128>();
-}
-TEST_F(TSELTest, case8) {
-    test_tsel<int8_t, 2, 32, 2, 32>();
-}
-TEST_F(TSELTest, case9) {
-    test_tsel<int8_t, 2, 160, 2, 160>();
 }

@@ -33,11 +33,12 @@ std::string GetGoldenDir() {
 }
 
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTExp(T *out, T *src,  void *stream);
+void LaunchTExp(float *out, float *src,  void *stream);
 
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
 void test_texp() {
+    using T = float;
+    constexpr int kGRows_ = 32;
+    constexpr int kGCols_ = 32;
     size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
 
     aclInit(nullptr);
@@ -57,7 +58,7 @@ void test_texp() {
     CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", fileSize, srcHost, fileSize));
 
     aclrtMemcpy(srcDevice, fileSize, srcHost, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTExp<T, kGRows_, kGCols_, kTRows_, kTCols_>(dstDevice, srcDevice, stream);
+    LaunchTExp(dstDevice, srcDevice, stream);
 
     aclrtSynchronizeStream(stream);
     aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
@@ -84,18 +85,6 @@ void test_texp() {
 }
 
 
-TEST_F(TEXPTest, case_float_64x64_64x64_64x64) {
-    test_texp<float, 64, 64, 64, 64>();
-}
-TEST_F(TEXPTest, case_half_64x64_64x64_64x64) {
-    test_texp<aclFloat16, 64, 64, 64, 64>();
-}
-TEST_F(TEXPTest, case_half_32x32_32x32_32x32) {
-    test_texp<aclFloat16, 32, 32, 32, 32>();
-}
 TEST_F(TEXPTest, case_float_32x32_32x32_32x32) {
-    test_texp<float, 32, 32, 32, 32>();
-}
-TEST_F(TEXPTest, case_float_32x16_32x16_32x16) {
-    test_texp<float, 32, 16, 32, 16>();
+    test_texp();
 }

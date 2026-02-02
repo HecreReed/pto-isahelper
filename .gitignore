@@ -4,6 +4,8 @@
 .DS_Store
 build
 build_tests
+build_cpu_sim_*
+
 demos/**/build/
 site/
 .venv-mkdocs/
@@ -11,5 +13,7 @@ site/
 output/
 __pycache__/
 *.log
+*Test.case_*/
+*Test.case*/
 tests/npu/a2a3/src/st/build
 tests/npu/a5/src/st/build

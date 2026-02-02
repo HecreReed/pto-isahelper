@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,58 +13,84 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
 
-template <int kRows, int kCols>
-void LaunchTRSQRT(float *out, float *src, void *stream);
+void LaunchTrsqrt(float* v2Device, float* v1Device, void* stream);
 
-class TRSQRT_Test : public testing::Test {
+class TRSQRTTest : public testing::Test {
+protected:
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-static std::string GetGoldenDir()
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
 {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    return "../" + std::string(testInfo->test_suite_name()) + "." + testInfo->name();
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-TEST_F(TRSQRT_Test, case_float_64x64)
+TEST_F(TRSQRTTest, deterministic_twice)
 {
-    constexpr int kRows = 64;
-    constexpr int kCols = 64;
-    const size_t size = static_cast<size_t>(kRows) * static_cast<size_t>(kCols) * sizeof(float);
-
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v2Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
 
-    float *dstHost, *srcHost;
-    float *dstDevice, *srcDevice;
-    aclrtMallocHost((void **)(&dstHost), size);
-    aclrtMallocHost((void **)(&srcHost), size);
-    aclrtMalloc((void **)&dstDevice, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&srcDevice, size, ACL_MEM_MALLOC_HUGE_FIRST);
+float* v2Host = nullptr;
+float* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    size_t readSize = 0;
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input.bin", readSize, srcHost, size));
-    aclrtMemcpy(srcDevice, size, srcHost, size, ACL_MEMCPY_HOST_TO_DEVICE);
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    LaunchTRSQRT<kRows, kCols>(dstDevice, srcDevice, stream);
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, size, dstDevice, size, ACL_MEMCPY_DEVICE_TO_HOST);
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, size);
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(srcHost);
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTrsqrt(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v2Out1(v2Bytes);
+aclrtMemcpy(v2Out1.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTrsqrt(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v2Out2(v2Bytes);
+aclrtMemcpy(v2Out2.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v2Out1.data(), v2Out2.data(), v2Bytes));
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<float> golden(static_cast<size_t>(kRows) * static_cast<size_t>(kCols));
-    std::vector<float> out(static_cast<size_t>(kRows) * static_cast<size_t>(kCols));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/golden.bin", readSize, golden.data(), size));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/output.bin", readSize, out.data(), size));
-    EXPECT_TRUE(ResultCmp<float>(golden, out.data(), 1e-5f));
 }

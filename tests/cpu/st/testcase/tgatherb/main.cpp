@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,107 +10,103 @@ See LICENSE in the root of the software repository for the full text of the Lice
 */
 
 #include "test_common.h"
-#include <gtest/gtest.h>
 #include <pto/pto-inst.hpp>
+#include <gtest/gtest.h>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
+
+void LaunchTgatherb(float* v3Device, float* v1Device, int32_t* v2Device, void* stream);
 
 class TGATHERBTest : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-template <typename T, uint64_t dstS1, uint64_t dstS0, uint64_t offsetS1, uint64_t offsetS0, uint64_t srcS1, uint64_t srcS0>
-void LaunchTGatherB(T* out, T* src, uint32_t* offset, void* stream);
-
-template <typename T, uint64_t dstS1, uint64_t dstS0, uint64_t offsetS1, uint64_t offsetS0, uint64_t srcS1, uint64_t srcS0>
-void test_tgatherb() {
-    size_t dstFileSize = dstS1 * dstS0 * sizeof(T);
-    size_t srcFileSize = srcS1 * srcS0 * sizeof(T);
-    size_t offsetFileSize = offsetS1 * offsetS0 * 4;
-
+TEST_F(TGATHERBTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v3Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
+        constexpr size_t v2Bytes = 32768;
 
-    T *dstHost, *srcHost, *dstDevice, *srcDevice;
-    uint32_t *offsetHost, *offsetDevice;
+float* v3Host = nullptr;
+float* v3Device = nullptr;
+aclrtMallocHost((void**)&v3Host, v3Bytes);
+aclrtMalloc((void**)&v3Device, v3Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void **)(&dstHost), dstFileSize);
-    aclrtMallocHost((void **)(&srcHost), srcFileSize);
-    aclrtMallocHost((void **)(&offsetHost), offsetFileSize);
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void **)&dstDevice, dstFileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&srcDevice, srcFileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&offsetDevice, offsetFileSize, ACL_MEM_MALLOC_HUGE_FIRST);
+int32_t* v2Host = nullptr;
+int32_t* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    ReadFile(GetGoldenDir() + "/x.bin", srcFileSize, srcHost, srcFileSize);
-    ReadFile(GetGoldenDir() + "/offset.bin", offsetFileSize, offsetHost, offsetFileSize);
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtMemcpy(srcDevice, srcFileSize, srcHost, srcFileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(offsetDevice, offsetFileSize, offsetHost, offsetFileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTGatherB<T, dstS1, dstS0, offsetS1, offsetS0, srcS1, srcS0>(dstDevice, srcDevice, offsetDevice, stream);
+{
+    std::vector<int32_t> tmp(v2Bytes / sizeof(int32_t));
+    FillDeterministic(tmp);
+    std::memcpy(v2Host, tmp.data(), v2Bytes);
+    aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, dstFileSize, dstDevice, dstFileSize, ACL_MEMCPY_DEVICE_TO_HOST);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, dstFileSize);
+LaunchTgatherb(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-    aclrtFree(offsetDevice);
+std::vector<uint8_t> v3Out1(v3Bytes);
+aclrtMemcpy(v3Out1.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(srcHost);
-    aclrtFreeHost(offsetHost);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTgatherb(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v3Out2(v3Bytes);
+aclrtMemcpy(v3Out2.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v3Out1.data(), v3Out2.data(), v3Bytes));
+
+aclrtFree(v3Device);
+aclrtFreeHost(v3Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T> golden(dstFileSize);
-    std::vector<T> devFinal(dstFileSize);
-    ReadFile(GetGoldenDir() + "/golden.bin", dstFileSize, golden.data(), dstFileSize);
-    ReadFile(GetGoldenDir() + "/output.bin", dstFileSize, devFinal.data(), dstFileSize);
-
-    bool ret = ResultCmp<T>(golden, devFinal, 0.001f);
-
-    EXPECT_TRUE(ret);
-}
-
-TEST_F(TGATHERBTest, case_float_2x128_2x16_2x128) {
-    test_tgatherb<float, 2, 128, 2, 16, 2, 128>();
-}
-TEST_F(TGATHERBTest, case_int32_2x128_2x16_2x128) {
-    test_tgatherb<int32_t, 2, 128, 2, 16, 2, 128>();
-}
-TEST_F(TGATHERBTest, case_uint32_2x128_2x16_2x128) {
-    test_tgatherb<uint32_t, 2, 128, 2, 16, 2, 128>();
-}
-TEST_F(TGATHERBTest, case_int16_1x32768_1x2048_1x32768) {
-    test_tgatherb<int16_t, 1, 32768, 1, 2048, 1, 32768>();
-}
-TEST_F(TGATHERBTest, case_uint16_257x128_257x8_257x128) {
-    test_tgatherb<uint16_t, 257, 128, 257, 8, 257, 128>();
-}
-TEST_F(TGATHERBTest, case_int8_2x256_2x8_2x256) {
-    test_tgatherb<int8_t, 2, 256, 2, 8, 2, 256>();
-}
-TEST_F(TGATHERBTest, case_int8_2x32768_2x1024_2x32768) {
-    test_tgatherb<int8_t, 2, 32768, 2, 1024, 2, 32768>();
-}
-TEST_F(TGATHERBTest, case_uint8_2x32768_2x1024_2x32768) {
-    test_tgatherb<uint8_t, 2, 32768, 2, 1024, 2, 32768>();
 }

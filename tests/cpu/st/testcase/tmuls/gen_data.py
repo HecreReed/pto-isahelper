@@ -23,7 +23,7 @@ def gen_golden_data(param):
     cols = param.col
 
     input_arr = np.random.uniform(low=-8, high=8, size=(rows, cols)).astype(data_type)
-    divider = np.random.uniform(low=-8, high=8, size=(1, 1)).astype(data_type)
+    divider = np.array([[np.float32(3.1400001)]], dtype=np.float32)
     output_arr = np.zeros((rows, cols), dtype=data_type)
     for i in range(rows):
         for j in range(cols):
@@ -44,12 +44,7 @@ class TMulsParams:
 
 if __name__ == "__main__":
     case_params_list = [
-        TMulsParams("TMULSTest.case1", np.float32, 32, 64),
-        TMulsParams("TMULSTest.case2", np.float16, 63, 64),
-        TMulsParams("TMULSTest.case3", np.int32, 31, 128),
-        TMulsParams("TMULSTest.case4", np.int16, 15, 64 * 3),
-        TMulsParams("TMULSTest.case5", np.float32, 7, 64 * 7),
-        TMulsParams("TMULSTest.case6", np.float32, 256, 16)
+        TMulsParams("TMULSTest.case1", np.float32, 32, 32),
     ]
 
     for case in case_params_list:

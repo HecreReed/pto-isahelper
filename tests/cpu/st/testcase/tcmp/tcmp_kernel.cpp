@@ -1,57 +1,85 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
 #include <pto/pto-inst.hpp>
 #include <pto/common/constants.hpp>
 
+#ifndef __ub__
+#define __ub__
+#endif
 
 using namespace pto;
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTCmp( __gm__ T __out__ *out, __gm__ T __in__ *src0,  __gm__ T __in__ *src1, pto::CmpMode mode) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    TileData src0Tile(kTRows_, kTCols_);
-    TileData src1Tile(kTRows_, kTCols_);
-    TileData dstTile(kTRows_, kTCols_);
-
-    GlobalData src0Global(src0);
-    GlobalData src1Global(src1);
-    GlobalData dstGlobal(out);
-
-    TLOAD(src0Tile, src0Global);
-    TLOAD(src1Tile, src1Global);
-    TCMP(dstTile, src0Tile, src1Tile, mode);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void vec_cmp_kernel_2d(__gm__ float* v1, __gm__ float* v2, __gm__ int32_t* v3) {
+  unsigned v4 = 1;
+  unsigned v5 = 0;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  int64_t v10 = 8192;
+  using T = float;
+  unsigned v11 = (unsigned) v6;
+  unsigned v12 = v5 * v11;
+  unsigned v13 = v5 + v12;
+  unsigned v14 = (unsigned) v7;
+  unsigned v15 = v5 * v14;
+  unsigned v16 = v13 + v15;
+  __gm__ float* v17 = v1 + v16;
+  using GTShape_5081776592 = pto::Shape<32, 32>;
+  using GTStride_5081776592 = pto::Stride<32, 1>;
+  GTShape_5081776592 v18 = GTShape_5081776592();
+  GTStride_5081776592 v19 = GTStride_5081776592();
+  using GT_5081776592 = GlobalTensor<float, GTShape_5081776592, GTStride_5081776592>;
+  GT_5081776592 v20 = GT_5081776592((__gm__ float*)v17, v18, v19);
+  unsigned v21 = (unsigned) v6;
+  unsigned v22 = v5 * v21;
+  unsigned v23 = v5 + v22;
+  unsigned v24 = (unsigned) v7;
+  unsigned v25 = v5 * v24;
+  unsigned v26 = v23 + v25;
+  __gm__ float* v27 = v2 + v26;
+  using GTShape_5081777216 = pto::Shape<32, 32>;
+  using GTStride_5081777216 = pto::Stride<32, 1>;
+  GTShape_5081777216 v28 = GTShape_5081777216();
+  GTStride_5081777216 v29 = GTStride_5081777216();
+  using GT_5081777216 = GlobalTensor<float, GTShape_5081777216, GTStride_5081777216>;
+  GT_5081777216 v30 = GT_5081777216((__gm__ float*)v27, v28, v29);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v31;
+  TASSIGN(v31, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v32;
+  TASSIGN(v32, v9);
+  Tile<TileType::Vec, int32_t, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v33;
+  TASSIGN(v33, v10);
+  TLOAD(v31, v20);
+  TLOAD(v32, v30);
+  unsigned v35 = (unsigned) v6;
+  unsigned v36 = v5 * v35;
+  unsigned v37 = v5 + v36;
+  unsigned v38 = (unsigned) v7;
+  unsigned v39 = v5 * v38;
+  unsigned v40 = v37 + v39;
+  __gm__ int32_t* v41 = v3 + v40;
+  using GTShape_5081776032 = pto::Shape<32, 32>;
+  using GTStride_5081776032 = pto::Stride<32, 1>;
+  GTShape_5081776032 v42 = GTShape_5081776032();
+  GTStride_5081776032 v43 = GTStride_5081776032();
+  using GT_5081776032 = GlobalTensor<int32_t, GTShape_5081776032, GTStride_5081776032>;
+  GT_5081776032 v44 = GT_5081776032((__gm__ int32_t*)v41, v42, v43);
+  TSTORE(v44, v33);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTCmp(T *out, T *src0, T *src1, pto::CmpMode mode, void *stream)
-{
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTCmp<half, kGRows_, kGCols_, kTRows_, kTCols_>((half*)(out), (half*)(src0), (half*)(src1), mode);
-    else 
-        runTCmp<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src0, src1, mode);
-}
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-template void LaunchTCmp<float, NUM_64, NUM_64, NUM_64, NUM_64>(float *out, float *src0, float *src1, pto::CmpMode mode,
-                                                                void *stream);
-template void LaunchTCmp<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>(int32_t *out, int32_t *src0, int32_t *src1,
-                                                                  pto::CmpMode mode, void *stream);
-template void LaunchTCmp<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>(aclFloat16 *out, aclFloat16 *src0,
-                                                                       aclFloat16 *src1, pto::CmpMode mode,
-                                                                       void *stream);
-template void LaunchTCmp<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>(int16_t *out, int16_t *src0, int16_t *src1,
-                                                                  pto::CmpMode mode, void *stream);
+    void LaunchTcmp(int32_t* v3, float* v1, float* v2, void* stream)
+    {
+        (void)stream;
+        vec_cmp_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2, (__gm__ int32_t*)v3);
+    }

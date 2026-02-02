@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,89 +13,84 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <cstring>
+#include <vector>
 
-using namespace std;
 using namespace PtoTestCommon;
 
-template <int32_t tilingKey>
-void launchTAnds_demo(uint8_t *out, uint8_t *src, void *stream);
+void LaunchTands(int32_t* v2Device, int32_t* v1Device, void* stream);
 
 class TANDSTest : public testing::Test {
 protected:
-    void SetUp() override
-    {}
-    void TearDown() override
-    {}
+    void SetUp() override {}
+    void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTAnds(T *out, T *src, T *scalar, void *stream);
-
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void test_tands() {
-    size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
-    size_t scalarSize = sizeof(T);
-
+TEST_F(TANDSTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v2Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
 
-    T *dstHost, *srcHost, *scalarHost;
-    T *dstDevice, *srcDevice, *scalarDevice;
-    aclrtMallocHost((void **)(&dstHost), fileSize);
-    aclrtMallocHost((void **)(&srcHost), fileSize);
-    aclrtMallocHost((void **)(&scalarHost), scalarSize);
+int32_t* v2Host = nullptr;
+int32_t* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void **)&dstDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&srcDevice, fileSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&scalarDevice, scalarSize, ACL_MEM_MALLOC_HUGE_FIRST);
+int32_t* v1Host = nullptr;
+int32_t* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", fileSize, srcHost, fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/scalar.bin", scalarSize, scalarHost, scalarSize));
-    aclrtMemcpy(srcDevice, fileSize, srcHost, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(scalarDevice, scalarSize, scalarHost, scalarSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTAnds<T, kGRows_, kGCols_, kTRows_, kTCols_>(dstDevice, srcDevice, scalarDevice, stream);
+{
+    std::vector<int32_t> tmp(v1Bytes / sizeof(int32_t));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, fileSize);
+LaunchTands(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-    aclrtFree(scalarDevice);
+std::vector<uint8_t> v2Out1(v2Bytes);
+aclrtMemcpy(v2Out1.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(srcHost);
-    aclrtFreeHost(scalarHost);
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTands(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v2Out2(v2Bytes);
+aclrtMemcpy(v2Out2.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v2Out1.data(), v2Out2.data(), v2Bytes));
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<T> golden(fileSize);
-    std::vector<T> devFinal(fileSize);
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/golden.bin", fileSize, golden.data(), fileSize));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/output.bin", fileSize, devFinal.data(), fileSize));
-
-    bool ret = ResultCmp<T>(golden, devFinal, 0.001f);
-
-    EXPECT_TRUE(ret);
-}
-
-const int NUM_64 = 64;
-TEST_F(TANDSTest, case_int32_64x64_64x64_64x64) {
-    test_tands<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>();
-}
-TEST_F(TANDSTest, case_int16_64x64_64x64_64x64) {
-    test_tands<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>();
 }

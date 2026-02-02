@@ -14,39 +14,54 @@ See LICENSE in the root of the software repository for the full text of the Lice
 
 using namespace pto;
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTSubs( __gm__ T __out__ *out, __gm__ T __in__ *src, __gm__ T __in__ *scalar) {
-    using DynShapeDim5 = Shape<1, 1, 1, kGRows_, kGCols_>;
-    using DynStridDim5 = Stride<1, 1, 1, kGCols_, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-    using TileData = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    TileData srcTile(kTRows_, kTCols_);
-    TileData dstTile(kTRows_, kTCols_);
-
-    GlobalData srcGlobal(src);
-    GlobalData dstGlobal(out);
-
-    TLOAD(srcTile, srcGlobal);
-    TSUBS(dstTile, srcTile, scalar[0]);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+// Copied from PTOAS generated output: PTOAS/test/samples/Subs/subs-pto.cpp
+__global__ AICORE void subs_kernel_2d(__gm__ float* v1, __gm__ float* v2) {
+  unsigned v3 = 1;
+  unsigned v4 = 0;
+  float v5 = 3.1400001f;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  using T = float;
+  unsigned v10 = (unsigned) v6;
+  unsigned v11 = v4 * v10;
+  unsigned v12 = v4 + v11;
+  unsigned v13 = (unsigned) v7;
+  unsigned v14 = v4 * v13;
+  unsigned v15 = v12 + v14;
+  __gm__ float* v16 = v1 + v15;
+  using GTShape_5847094096 = pto::Shape<32, 32>;
+  using GTStride_5847094096 = pto::Stride<32, 1>;
+  GTShape_5847094096 v17 = GTShape_5847094096();
+  GTStride_5847094096 v18 = GTStride_5847094096();
+  using GT_5847094096 = GlobalTensor<float, GTShape_5847094096, GTStride_5847094096>;
+  GT_5847094096 v19 = GT_5847094096(v16, v17, v18);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v20;
+  TASSIGN(v20, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v21;
+  TASSIGN(v21, v9);
+  TLOAD(v20, v19);
+  TSUBS(v21, v20, v5);
+  unsigned v22 = (unsigned) v6;
+  unsigned v23 = v4 * v22;
+  unsigned v24 = v4 + v23;
+  unsigned v25 = (unsigned) v7;
+  unsigned v26 = v4 * v25;
+  unsigned v27 = v24 + v26;
+  __gm__ float* v28 = v2 + v27;
+  using GTShape_5847095328 = pto::Shape<32, 32>;
+  using GTStride_5847095328 = pto::Stride<32, 1>;
+  GTShape_5847095328 v29 = GTShape_5847095328();
+  GTStride_5847095328 v30 = GTStride_5847095328();
+  using GT_5847095328 = GlobalTensor<float, GTShape_5847095328, GTStride_5847095328>;
+  GT_5847095328 v31 = GT_5847095328(v28, v29, v30);
+  TSTORE(v31, v21);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTSubs(T *out, T *src, T *scalar, void *stream)
+void LaunchTSubs(float *out, float *src, void *stream)
 {
-    if constexpr ( std::is_same_v<T, aclFloat16> )
-        runTSubs<half, kGRows_, kGCols_, kTRows_, kTCols_>((half*)(out), (half*)(src), (half*)(scalar));
-    else
-        runTSubs<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src, scalar);
+    (void)stream;
+    subs_kernel_2d((__gm__ float*)src, (__gm__ float*)out);
 }
-const int NUM_16 = 16;
-const int NUM_64 = 64;
-const int NUM_256 = 256;
-template void LaunchTSubs<float, NUM_64, NUM_64, NUM_64, NUM_64>(float *out, float *src, float *scalar, void *stream);
-template void LaunchTSubs<int32_t, NUM_64, NUM_64, NUM_64, NUM_64>(int32_t *out, int32_t *src, int32_t *scalar,
-                                                                   void *stream);
-template void LaunchTSubs<aclFloat16, NUM_16, NUM_256, NUM_16, NUM_256>(aclFloat16 *out, aclFloat16 *src,
-                                                                        aclFloat16 *scalar, void *stream);
-template void LaunchTSubs<int16_t, NUM_64, NUM_64, NUM_64, NUM_64>(int16_t *out, int16_t *src, int16_t *scalar,
-                                                                   void *stream);

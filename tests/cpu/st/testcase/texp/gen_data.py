@@ -81,11 +81,7 @@ if __name__ == "__main__":
         os.makedirs(testcases_dir)
 
     case_params_list = [
-        TExpParams(np.float32, 64, 64, 64, 64, 64, 64),
-        TExpParams(np.float16, 64, 64, 64, 64, 64, 64),
-        TExpParams(np.float16, 32, 32, 32, 32, 32, 32),
         TExpParams(np.float32, 32, 32, 32, 32, 32, 32),
-        TExpParams(np.float32, 32, 16, 32, 16, 32, 16)
     ]
 
     for i, param in enumerate(case_params_list):

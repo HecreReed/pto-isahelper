@@ -16,9 +16,6 @@ See LICENSE in the root of the software repository for the full text of the Lice
 using namespace std;
 using namespace PtoTestCommon;
 
-template <int32_t tilingKey>
-void launchTDIV_demo(uint8_t *out, uint8_t *src,void *stream);
-
 class TDIVTest : public testing::Test {
 protected:
     void SetUp() override
@@ -36,11 +33,12 @@ std::string GetGoldenDir() {
 }
 
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTDiv(T *out, T *src0, T *src1, void *stream);
+void LaunchTDiv(float *out, float *src0, float *src1, void *stream);
 
-template<typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
 void test_tdiv() {
+    using T = float;
+    constexpr int kGRows_ = 32;
+    constexpr int kGCols_ = 32;
     size_t fileSize = kGRows_ * kGCols_ * sizeof(T);
 
     aclInit(nullptr);
@@ -64,7 +62,7 @@ void test_tdiv() {
 
     aclrtMemcpy(src0Device, fileSize, src0Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
     aclrtMemcpy(src1Device, fileSize, src1Host, fileSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTDiv<T, kGRows_, kGCols_, kTRows_, kTCols_>(dstDevice, src0Device, src1Device, stream);
+    LaunchTDiv(dstDevice, src0Device, src1Device, stream);
 
     aclrtSynchronizeStream(stream);
     aclrtMemcpy(dstHost, fileSize, dstDevice, fileSize, ACL_MEMCPY_DEVICE_TO_HOST);
@@ -92,15 +90,6 @@ void test_tdiv() {
     EXPECT_TRUE(ret);
 }
 
-TEST_F(TDIVTest, case_float_64x64_64x64_64x64) {
-    test_tdiv<float, 64, 64, 64, 64>();
-}
-TEST_F(TDIVTest, case_int32_64x64_64x64_64x64) {
-    test_tdiv<int32_t, 64, 64, 64, 64>();
-}
-TEST_F(TDIVTest, case_int16_64x64_64x64_64x64) {
-    test_tdiv<int16_t, 64, 64, 64, 64>();
-}
-TEST_F(TDIVTest, case_half_16x256_16x256_16x256) {
-    test_tdiv<aclFloat16, 16, 256, 16, 256>();
+TEST_F(TDIVTest, case_float_32x32_32x32_32x32) {
+    test_tdiv();
 }

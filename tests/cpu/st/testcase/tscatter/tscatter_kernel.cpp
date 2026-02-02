@@ -1,50 +1,82 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
-using namespace pto;
+    using namespace pto;
 
-template <int kTRows_, int kTCols_>
-AICORE void runTScatter(__gm__ float __out__ *out, __gm__ float __in__ *src, __gm__ uint16_t __in__ *idx)
-{
-    using TileT = Tile<TileType::Vec, float, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    using IdxT = Tile<TileType::Vec, uint16_t, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-
-    using SrcShape = Shape<1, 1, 1, kTRows_, kTCols_>;
-    using SrcStride = Stride<1, 1, 1, kTCols_, 1>;
-    using GTf = GlobalTensor<float, SrcShape, SrcStride>;
-    using GTi = GlobalTensor<uint16_t, SrcShape, SrcStride>;
-
-    TileT srcTile(kTRows_, kTCols_);
-    TileT dstTile(kTRows_, kTCols_);
-    IdxT idxTile(kTRows_, kTCols_);
-
-    GTf srcGlobal(src);
-    GTf dstGlobal(out);
-    GTi idxGlobal(idx);
-
-    TLOAD(srcTile, srcGlobal);
-    TLOAD(idxTile, idxGlobal);
-    TEXPANDS(dstTile, 0.0f);
-    TSCATTER(dstTile, srcTile, idxTile);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void Scatter_kernel_2d(__gm__ float* v1, __gm__ int32_t* v2, __gm__ float* v3) {
+  unsigned v4 = 1;
+  unsigned v5 = 0;
+  int32_t v6 = 32;
+  int32_t v7 = 1;
+  int64_t v8 = 0;
+  int64_t v9 = 4096;
+  int64_t v10 = 8192;
+  using T = float;
+  unsigned v11 = (unsigned) v6;
+  unsigned v12 = v5 * v11;
+  unsigned v13 = v5 + v12;
+  unsigned v14 = (unsigned) v7;
+  unsigned v15 = v5 * v14;
+  unsigned v16 = v13 + v15;
+  __gm__ float* v17 = v1 + v16;
+  using GTShape_4804973648 = pto::Shape<32, 32>;
+  using GTStride_4804973648 = pto::Stride<32, 1>;
+  GTShape_4804973648 v18 = GTShape_4804973648();
+  GTStride_4804973648 v19 = GTStride_4804973648();
+  using GT_4804973648 = GlobalTensor<float, GTShape_4804973648, GTStride_4804973648>;
+  GT_4804973648 v20 = GT_4804973648((__gm__ float*)v17, v18, v19);
+  unsigned v21 = (unsigned) v6;
+  unsigned v22 = v5 * v21;
+  unsigned v23 = v5 + v22;
+  unsigned v24 = (unsigned) v7;
+  unsigned v25 = v5 * v24;
+  unsigned v26 = v23 + v25;
+  __gm__ int32_t* v27 = v2 + v26;
+  using GTShape_4804952368 = pto::Shape<32, 32>;
+  using GTStride_4804952368 = pto::Stride<32, 1>;
+  GTShape_4804952368 v28 = GTShape_4804952368();
+  GTStride_4804952368 v29 = GTStride_4804952368();
+  using GT_4804952368 = GlobalTensor<int32_t, GTShape_4804952368, GTStride_4804952368>;
+  GT_4804952368 v30 = GT_4804952368((__gm__ int32_t*)v27, v28, v29);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v31;
+  TASSIGN(v31, v8);
+  Tile<TileType::Vec, int32_t, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v32;
+  TASSIGN(v32, v9);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v33;
+  TASSIGN(v33, v10);
+  TLOAD(v31, v20);
+  TLOAD(v32, v30);
+  TSCATTER(v33, v31, v32);
+  unsigned v34 = (unsigned) v6;
+  unsigned v35 = v5 * v34;
+  unsigned v36 = v5 + v35;
+  unsigned v37 = (unsigned) v7;
+  unsigned v38 = v5 * v37;
+  unsigned v39 = v36 + v38;
+  __gm__ float* v40 = v3 + v39;
+  using GTShape_4804952992 = pto::Shape<32, 32>;
+  using GTStride_4804952992 = pto::Stride<32, 1>;
+  GTShape_4804952992 v41 = GTShape_4804952992();
+  GTStride_4804952992 v42 = GTStride_4804952992();
+  using GT_4804952992 = GlobalTensor<float, GTShape_4804952992, GTStride_4804952992>;
+  GT_4804952992 v43 = GT_4804952992((__gm__ float*)v40, v41, v42);
+  TSTORE(v43, v33);
+  return;
 }
 
-template <int kTRows_, int kTCols_>
-void LaunchTScatter(float *out, float *src, uint16_t *idx, void *stream)
-{
-    runTScatter<kTRows_, kTCols_>(out, src, idx);
-}
-
-template void LaunchTScatter<16, 16>(float *out, float *src, uint16_t *idx, void *stream);
-
+    void LaunchTscatter(float* v3, float* v1, int32_t* v2, void* stream)
+    {
+        (void)stream;
+        Scatter_kernel_2d((__gm__ float*)v1, (__gm__ int32_t*)v2, (__gm__ float*)v3);
+    }

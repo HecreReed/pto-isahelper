@@ -1,59 +1,67 @@
 /**
-Copyright (c) 2025 Huawei Technologies Co., Ltd.
-This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-CANN Open Software License Agreement Version 2.0 (the "License").
-Please refer to the License for details. You may not use this file except in compliance with the License.
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-See LICENSE in the root of the software repository for the full text of the License.
-*/
+    Copyright (c) 2025 Huawei Technologies Co., Ltd.
+    This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+    CANN Open Software License Agreement Version 2.0 (the "License").
+    Please refer to the License for details. You may not use this file except in compliance with the License.
+    THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+    See LICENSE in the root of the software repository for the full text of the License.
+    */
 
-#include <pto/pto-inst.hpp>
-#include <pto/common/constants.hpp>
+    #include <pto/pto-inst.hpp>
+    #include <pto/common/constants.hpp>
 
-using namespace pto;
+    using namespace pto;
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-AICORE void runTROWMIN(__gm__ T __out__ *out, __gm__ T __in__ *src)
-{
-    using DynShapeDim5 = Shape<1, 1, 1, -1, -1>;
-    using DynStridDim5 = Stride<1, 1, -1, -1, 1>;
-    using GlobalData = GlobalTensor<T, DynShapeDim5, DynStridDim5>;
-
-    using SrcTile = Tile<TileType::Vec, T, kTRows_, kTCols_, BLayout::RowMajor, -1, -1>;
-    using DstTile = Tile<TileType::Vec, T, kTRows_, 16, BLayout::RowMajor, -1, -1>;
-
-    SrcTile srcTile(kTRows_, kTCols_);
-    DstTile dstTile(kTRows_, 1);
-    TASSIGN(srcTile, 0x0);
-    TASSIGN(dstTile, 0x11000);
-
-    GlobalData srcGlobal(src, DynShapeDim5(kTRows_, kTCols_), DynStridDim5(kTRows_, kTCols_));
-    GlobalData dstGlobal(out, DynShapeDim5(kTRows_, 1), DynStridDim5(kTRows_, 1));
-
-    TLOAD(srcTile, srcGlobal);
-    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-    TROWMIN(dstTile, srcTile, srcTile);
-    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-    TSTORE(dstGlobal, dstTile);
-    out = dstGlobal.data();
+    // Copied from PTOAS generated output (with minimal casts for compilation).
+    __global__ AICORE void rowmin_kernel_2d(__gm__ float* v1, __gm__ float* v2) {
+  unsigned v3 = 1;
+  unsigned v4 = 0;
+  int32_t v5 = 32;
+  int32_t v6 = 1;
+  int64_t v7 = 0;
+  int64_t v8 = 4096;
+  using T = float;
+  unsigned v9 = (unsigned) v5;
+  unsigned v10 = v4 * v9;
+  unsigned v11 = v4 + v10;
+  unsigned v12 = (unsigned) v6;
+  unsigned v13 = v4 * v12;
+  unsigned v14 = v11 + v13;
+  __gm__ float* v15 = v1 + v14;
+  using GTShape_5241179056 = pto::Shape<32, 32>;
+  using GTStride_5241179056 = pto::Stride<32, 1>;
+  GTShape_5241179056 v16 = GTShape_5241179056();
+  GTStride_5241179056 v17 = GTStride_5241179056();
+  using GT_5241179056 = GlobalTensor<float, GTShape_5241179056, GTStride_5241179056>;
+  GT_5241179056 v18 = GT_5241179056((__gm__ float*)v15, v16, v17);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v19;
+  TASSIGN(v19, v7);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v20;
+  TASSIGN(v20, v8);
+  Tile<TileType::Vec, float, 32, 32, BLayout::RowMajor, 32, 32, SLayout::NoneBox, 512, PadValue::Null> v21;
+  TASSIGN(v21, v8);
+  TLOAD(v19, v18);
+  TROWMIN(v21, v19, v20);
+  unsigned v22 = (unsigned) v5;
+  unsigned v23 = v4 * v22;
+  unsigned v24 = v4 + v23;
+  unsigned v25 = (unsigned) v6;
+  unsigned v26 = v4 * v25;
+  unsigned v27 = v24 + v26;
+  __gm__ float* v28 = v2 + v27;
+  using GTShape_5241159232 = pto::Shape<32, 32>;
+  using GTStride_5241159232 = pto::Stride<32, 1>;
+  GTShape_5241159232 v29 = GTShape_5241159232();
+  GTStride_5241159232 v30 = GTStride_5241159232();
+  using GT_5241159232 = GlobalTensor<float, GTShape_5241159232, GTStride_5241159232>;
+  GT_5241159232 v31 = GT_5241159232((__gm__ float*)v28, v29, v30);
+  TSTORE(v31, v21);
+  return;
 }
 
-template <typename T, int kGRows_, int kGCols_, int kTRows_, int kTCols_>
-void LaunchTROWMIN(T *out, T *src, void *stream)
-{
-    if constexpr (std::is_same_v<T, aclFloat16>) {
-        runTROWMIN<half, kGRows_, kGCols_, kTRows_, kTCols_>((half *)(out), (half *)(src));
-    } else {
-        runTROWMIN<T, kGRows_, kGCols_, kTRows_, kTCols_>(out, src);
+    void LaunchTrowmin(float* v2, float* v1, void* stream)
+    {
+        (void)stream;
+        rowmin_kernel_2d((__gm__ float*)v1, (__gm__ float*)v2);
     }
-}
-
-template void LaunchTROWMIN<float, 64, 64, 64, 64>(float *out, float *src, void *stream);
-template void LaunchTROWMIN<aclFloat16, 64, 64, 64, 64>(aclFloat16 *out, aclFloat16 *src, void *stream);
-template void LaunchTROWMIN<aclFloat16, 161, 161, 32, 32>(aclFloat16 *out, aclFloat16 *src, void *stream);
-template void LaunchTROWMIN<float, 77, 81, 32, 16>(float *out, float *src, void *stream);
-template void LaunchTROWMIN<float, 32, 32, 32, 16>(float *out, float *src, void *stream);
-

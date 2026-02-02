@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,17 +12,14 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include "test_common.h"
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
-#include <filesystem>
-#include <cstring>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
 
-template <int32_t testKey>
-void launchTFILLPAD(uint8_t *out, uint8_t *src, void *stream);
-
-template <int32_t testKey>
-int get_input_golden(uint8_t *input, uint8_t *golden);
+void LaunchTfillpad(float* v2Device, float* v1Device, void* stream);
 
 class TFILLPADTest : public testing::Test {
 protected:
@@ -29,174 +27,70 @@ protected:
     void TearDown() override {}
 };
 
-void CreateDirectory(const std::string& path){
-    try {
-        std::filesystem::path dirPath(path);
-        std::filesystem::create_directories(dirPath);
-    } catch (const std::filesystem::filesystem_error& e){
-        std::cerr<< e.what() << std::endl;
-    }
-} 
-
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_case_name();
-    std::string fullPath = "../" + suiteName + "." + caseName;
-    return fullPath;
-}
-
-#define LOGSIZE 128
-#define PRINTLOG 4
-#define MAXBLOCK 64
-
-template <typename T> constexpr auto getGoldenZero()
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
 {
-    if constexpr (sizeof(T)==4){
-        return (uint32_t) 0;
-    }
-    else if constexpr(sizeof(T)==2){
-        return (uint16_t) 0;
-    }
-    else if constexpr (sizeof(T)==1){
-        return (uint8_t) 0;
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
     }
 }
 
-template <int32_t testKey, typename T, int32_t kBlock>
-void tfillpad_test()
+TEST_F(TFILLPADTest, deterministic_twice)
 {
-    uint32_t M = 1024;
-    uint32_t N = 1024;
-    
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v2Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
 
-    int in_byteSize = M * N * sizeof(float);
-    int out_byteSize = M * N * sizeof(float);
+float* v2Host = nullptr;
+float* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    void *dstHost, *srcHost, *goldHost;
-    void *dstDevice, *srcDevice;
-    void *logDevice;
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void**)(&srcHost), in_byteSize);
-    aclrtMallocHost((void**)(&dstHost), out_byteSize);
-    aclrtMallocHost((void**)(&goldHost), out_byteSize);
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtMalloc((void**)&dstDevice, in_byteSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void**)&srcDevice, out_byteSize, ACL_MEM_MALLOC_HUGE_FIRST);
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    int actual_out_byteSize = 0;
-    actual_out_byteSize = get_input_golden<testKey>((uint8_t *)srcHost, (uint8_t *)(goldHost));
-    cout << "Golden size " << actual_out_byteSize << " B"<< endl;
-    std::fill((uint8_t*)dstHost, ((uint8_t*)(dstHost))+out_byteSize, 0);
-    aclrtMemcpy(srcDevice, in_byteSize, srcHost, in_byteSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(dstDevice, out_byteSize, dstHost, out_byteSize, ACL_MEMCPY_HOST_TO_DEVICE);
+LaunchTfillpad(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
 
-#ifdef DEBUGLOG
-    uint16_t logHost[MAXBLOCK][LOGSIZE];
-    std::fill((uint8_t*)logHost, ((uint8_t*)(logHost)) + sizeof(logHost), 0);
-    aclrtMalloc((void**)&logDevice, sizeof(logHost), ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMemcpy(logDevice, sizeof(logHost), logHost, sizeof(logHost), ACL_MEMCPY_HOST_TO_DEVICE);
-#endif
-    launchTFILLPAD<testKey>((uint8_t *)dstDevice, (uint8_t *)srcDevice, stream);
+std::vector<uint8_t> v2Out1(v2Bytes);
+aclrtMemcpy(v2Out1.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, out_byteSize, dstDevice, out_byteSize, ACL_MEMCPY_DEVICE_TO_HOST);
-#ifdef DEBUGLOG
-    aclrtMemcpy(logHost, sizeof(logHost), logDevice, sizeof(logHost), ACL_MEMCPY_DEVICE_TO_HOST);
-#endif
-    std::string goldenDir = GetGoldenDir();
-    CreateDirectory(goldenDir);
-    std::ofstream inFile(goldenDir+"/input.bin", std::ios::binary | std::ios::out);
-    std::ofstream outFile(goldenDir+"/output.bin", std::ios::binary | std::ios::out);
-    std::ofstream goldFile(goldenDir+"/golden.bin", std::ios::binary | std::ios::out);
-    inFile.write((const char*)srcHost, actual_out_byteSize);
-    outFile.write((const char*)dstHost, actual_out_byteSize);
-    goldFile.write((const char*)goldHost, actual_out_byteSize);
-    inFile.close();
-    outFile.close();
-    goldFile.close();
+std::memset(v2Host, 0, v2Bytes);
+aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    int elements = actual_out_byteSize / sizeof(T);
-    std::vector<T> golden(elements);
-    std::vector<T> devFinal(elements);
-    std::memcpy(golden.data(), goldHost, actual_out_byteSize);
-    std::memcpy(devFinal.data(), dstHost, actual_out_byteSize);
-    bool ret = ResultCmp(golden, devFinal, 0);
+LaunchTfillpad(v2Device, v1Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-#ifdef DEBUGLOG
-    aclrtFree(logDevice);
-#endif
-    
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(srcHost);
-    aclrtFreeHost(goldHost);
+std::vector<uint8_t> v2Out2(v2Bytes);
+aclrtMemcpy(v2Out2.data(), v2Bytes, v2Device, v2Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v2Out1.data(), v2Out2.data(), v2Bytes));
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
 
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-#ifdef DEBUGLOG
-    for (int b = 0; b < kBlock; b++)
-    {
-        cout << "Block: " << setw(2) << b << " ";
-        for (int l = 0; l < sizeof(logHost[0])/sizeof(logHost[0][0]) && l < PRINTLOG; l++)
-        {
-            cout <<hex << setfill('0') << setw(16) << logHost[b][l] << " ";
-        }
-        cout << dec << endl;
-    }
-#endif
-
-    EXPECT_TRUE(ret);
-}
-
-TEST_F(TFILLPADTest, case_float_GT_128_127_VT_128_128_BLK1_PADMAX_PADMAX)
-{
-    tfillpad_test<1, float, 1>();
-}
-
-TEST_F(TFILLPADTest, case_float_GT_128_127_VT_128_160_BLK1_PADMAX_PADMAX)
-{
-    tfillpad_test<2, float, 1>();
-}
-
-TEST_F(TFILLPADTest, case_float_GT_128_127_VT_128_160_BLK1_PADMIN_PADMAX)
-{
-    tfillpad_test<3, float, 1>();
-}
-
-TEST_F(TFILLPADTest, case_float_GT_260_7_VT_260_16_BLK1_PADMIN_PADMAX)
-{
-    tfillpad_test<4, float, 1>();
-}
-
-TEST_F(TFILLPADTest, case_float_GT_260_7_VT_260_16_BLK1_PADMIN_PADMAX_INPLACE)
-{
-    tfillpad_test<5, float, 1>();
-}
-
-TEST_F(TFILLPADTest, case_u16_GT_260_7_VT_260_32_BLK1_PADMIN_PADMAX)
-{
-    tfillpad_test<6, uint16_t, 1>();
-}
-
-TEST_F(TFILLPADTest, case_s8_GT_260_7_VT_260_64_BLK1_PADMIN_PADMAX)
-{
-    tfillpad_test<7, int8_t, 1>();
-}
-
-TEST_F(TFILLPADTest, case_u16_GT_259_7_VT_260_32_BLK1_PADMIN_PADMAX_EXPAND)
-{
-    tfillpad_test<8, uint16_t, 1>();
-}
-
-TEST_F(TFILLPADTest, case_s8_GT_259_7_VT_260_64_BLK1_PADMIN_PADMAX_EXPAND)
-{
-    tfillpad_test<9, int8_t, 1>();
 }

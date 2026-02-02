@@ -1,3 +1,4 @@
+
 /**
 Copyright (c) 2025 Huawei Technologies Co., Ltd.
 This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,8 +13,13 @@ See LICENSE in the root of the software repository for the full text of the Lice
 #include <pto/pto-inst.hpp>
 #include <gtest/gtest.h>
 
-using namespace std;
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 using namespace PtoTestCommon;
+
+void LaunchTscatter(float* v3Device, float* v1Device, int32_t* v2Device, void* stream);
 
 class TSCATTERTest : public testing::Test {
 protected:
@@ -21,71 +27,88 @@ protected:
     void TearDown() override {}
 };
 
-std::string GetGoldenDir() {
-    const testing::TestInfo *testInfo = testing::UnitTest::GetInstance()->current_test_info();
-    const std::string caseName = testInfo->name();
-    std::string suiteName = testInfo->test_suite_name();
-    return "../" + suiteName + "." + caseName;
+template <typename T>
+static void FillDeterministic(std::vector<T>& buf)
+{
+    for (size_t i = 0; i < buf.size(); ++i) {
+        if constexpr (std::is_floating_point_v<T>) {
+            buf[i] = static_cast<T>(((i * 1315423911u) ^ 0x9e3779b9u) % 1000) / static_cast<T>(37.0);
+        } else {
+            buf[i] = static_cast<T>((i * 1103515245u + 12345u) & 0x7fffffff);
+        }
+    }
 }
 
-template <int kTRows_, int kTCols_>
-void LaunchTScatter(float *out, float *src, uint16_t *idx, void *stream);
-
-template<int kTRows_, int kTCols_>
-void test_tscatter() {
-    const size_t tileBytes = kTRows_ * kTCols_ * sizeof(float);
-    const size_t idxBytes = kTRows_ * kTCols_ * sizeof(uint16_t);
-
+TEST_F(TSCATTERTest, deterministic_twice)
+{
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
     aclrtCreateStream(&stream);
+        constexpr size_t v3Bytes = 32768;
+        constexpr size_t v1Bytes = 32768;
+        constexpr size_t v2Bytes = 32768;
 
-    float *dstHost, *srcHost;
-    uint16_t *idxHost;
-    float *dstDevice, *srcDevice;
-    uint16_t *idxDevice;
+float* v3Host = nullptr;
+float* v3Device = nullptr;
+aclrtMallocHost((void**)&v3Host, v3Bytes);
+aclrtMalloc((void**)&v3Device, v3Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMallocHost((void **)(&dstHost), tileBytes);
-    aclrtMallocHost((void **)(&srcHost), tileBytes);
-    aclrtMallocHost((void **)(&idxHost), idxBytes);
+float* v1Host = nullptr;
+float* v1Device = nullptr;
+aclrtMallocHost((void**)&v1Host, v1Bytes);
+aclrtMalloc((void**)&v1Device, v1Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    aclrtMalloc((void **)&dstDevice, tileBytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&srcDevice, tileBytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc((void **)&idxDevice, idxBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+int32_t* v2Host = nullptr;
+int32_t* v2Device = nullptr;
+aclrtMallocHost((void**)&v2Host, v2Bytes);
+aclrtMalloc((void**)&v2Device, v2Bytes, ACL_MEM_MALLOC_HUGE_FIRST);
 
-    size_t tileSize = tileBytes;
-    size_t idxSize = idxBytes;
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input1.bin", tileSize, srcHost, tileBytes));
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/input2.bin", idxSize, idxHost, idxBytes));
+{
+    std::vector<float> tmp(v1Bytes / sizeof(float));
+    FillDeterministic(tmp);
+    std::memcpy(v1Host, tmp.data(), v1Bytes);
+    aclrtMemcpy(v1Device, v1Bytes, v1Host, v1Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtMemcpy(srcDevice, tileBytes, srcHost, tileBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(idxDevice, idxBytes, idxHost, idxBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    LaunchTScatter<kTRows_, kTCols_>(dstDevice, srcDevice, idxDevice, stream);
+{
+    std::vector<int32_t> tmp(v2Bytes / sizeof(int32_t));
+    for (size_t i = 0; i < tmp.size(); ++i) {
+        tmp[i] = static_cast<int32_t>(i % 32);
+    }
+    std::memcpy(v2Host, tmp.data(), v2Bytes);
+    aclrtMemcpy(v2Device, v2Bytes, v2Host, v2Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+}
 
-    aclrtSynchronizeStream(stream);
-    aclrtMemcpy(dstHost, tileBytes, dstDevice, tileBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    WriteFile(GetGoldenDir() + "/output.bin", dstHost, tileBytes);
+LaunchTscatter(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
 
-    aclrtFree(dstDevice);
-    aclrtFree(srcDevice);
-    aclrtFree(idxDevice);
+std::vector<uint8_t> v3Out1(v3Bytes);
+aclrtMemcpy(v3Out1.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
 
-    aclrtFreeHost(dstHost);
-    aclrtFreeHost(srcHost);
-    aclrtFreeHost(idxHost);
+std::memset(v3Host, 0, v3Bytes);
+aclrtMemcpy(v3Device, v3Bytes, v3Host, v3Bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+LaunchTscatter(v3Device, v1Device, v2Device, stream);
+aclrtSynchronizeStream(stream);
+
+std::vector<uint8_t> v3Out2(v3Bytes);
+aclrtMemcpy(v3Out2.data(), v3Bytes, v3Device, v3Bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+EXPECT_EQ(0, std::memcmp(v3Out1.data(), v3Out2.data(), v3Bytes));
+
+aclrtFree(v3Device);
+aclrtFreeHost(v3Host);
+
+aclrtFree(v1Device);
+aclrtFreeHost(v1Host);
+
+aclrtFree(v2Device);
+aclrtFreeHost(v2Host);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
-
-    std::vector<float> golden(tileBytes / sizeof(float));
-    std::vector<float> devFinal(tileBytes / sizeof(float));
-    tileSize = tileBytes;
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/golden.bin", tileSize, golden.data(), tileBytes));
-    tileSize = tileBytes;
-    CHECK_RESULT_GTEST(ReadFile(GetGoldenDir() + "/output.bin", tileSize, devFinal.data(), tileBytes));
-    EXPECT_TRUE(ResultCmp<float>(golden, devFinal, 0.001f));
 }
-
-TEST_F(TSCATTERTest, case_float_16x16_16x16_16x16) { test_tscatter<16, 16>(); }

@@ -53,6 +53,7 @@ trowexpand
 tadd
 texp
 tgather
+tmax
 trowmax
 tsqrt
 tfillpad
@@ -93,6 +94,7 @@ txors
 tlrelu
 taddsc
 tsubsc
+tdiv
 tdivs
 tmuls
 tmins
@@ -100,6 +102,9 @@ trowmin
 tcolmin
 tcolexpand
 tscatter
+tgatherb
+tmul
+tsub
 mgather
 mscatter
 hashfind

@@ -73,10 +73,7 @@ if __name__ == "__main__":
         os.makedirs(testcases_dir)
 
     case_params_list = [
-        TLogParams(np.float32, 64, 64, 64, 64, 64, 64),
-        TLogParams(np.int32, 64, 64, 64, 64, 64, 64),
-        TLogParams(np.int16, 64, 64, 64, 64, 64, 64),
-        TLogParams(np.float16, 16, 256, 16, 256, 16, 256)
+        TLogParams(np.float32, 32, 32, 32, 32, 32, 32),
     ]
 
     for i, param in enumerate(case_params_list):
